@@ -12,7 +12,7 @@ Status at 2027-01-01: **49 prototype-ready, 3 partial/HOLD/deferred**. READY mea
 | DA010 | Backend bootstrap | READY: 6 routers and runtime/health |
 | DA011 | Web bootstrap | READY: TypeScript/Vite build and real browser |
 | DA012 | Database | READY: isolated SQLite and PostgreSQL 17.12 migrated profile databases and readiness passed |
-| DA013 | Deployment | PARTIAL: isolated Compose templates and loopback static checks; Docker runtime and physical LAN/TLS acceptance pending |
+| DA013 | Deployment | PARTIAL: independent loopback PostgreSQL SCRAM clusters and separate verified HTTPS hosts passed; Docker runtime and physical LAN/Internet target acceptance pending |
 | DA014 | Synthetic seed | READY: distinct roles and sample groups |
 | DA015 | Harness | READY: focused backend and browser tests |
 | DA016 | Dependency locking | READY: frontend lock, Linux/Python 3.12 fully hashed wheel lock, clean install, audit and license inventory |
