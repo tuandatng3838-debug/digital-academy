@@ -1,14 +1,21 @@
 """Recovery directory and account import. Preview/confirm requires admin."""
 
+import re
+from defusedxml.ElementTree import fromstring
+from defusedxml.common import DefusedXmlException
+from xml.etree.ElementTree import ParseError
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from uuid import UUID
 from zipfile import BadZipFile, ZipFile
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request
+from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartParser, MultiPartException
+from python_multipart.exceptions import MultipartParseError
 from openpyxl import load_workbook
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import Column, String, Table, Text, select
+from sqlalchemy import Column, String, Table, Text, select, func
 
 from app.core import (
     metadata, get_db, get_principal, new_id, users, groups, memberships,
@@ -39,6 +46,26 @@ def _now():
     return datetime.now(timezone.utc)
 
 
+_CELL = re.compile(r"^([A-Z]+)([1-9][0-9]*)$")
+_ROW = re.compile(r"^[1-9][0-9]*$")
+_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+
+def _worksheet_safe(content: bytes) -> bool:
+    root = fromstring(content)
+    if root.tag != _NS + "worksheet": return False
+    seen=set()
+    for row in root.iter(_NS + "row"):
+        number = row.get("r", "")
+        if not _ROW.fullmatch(number) or len(number)>3 or int(number) > 501: return False
+        for cell in row:
+            if cell.tag != _NS + "c": continue
+            coord=cell.get("r", "")
+            match = _CELL.fullmatch(coord)
+            if not match or match.group(1) not in {"A", "B", "C", "D"} or coord in seen: return False
+            if match.group(2) != number or cell.find(_NS + "f") is not None: return False
+            seen.add(coord)
+    return True
+
 def _archive_safe(data: bytes) -> bool:
     if not data or len(data) > MAX_UPLOAD:
         return False
@@ -49,6 +76,7 @@ def _archive_safe(data: bytes) -> bool:
                 return False
             seen = set()
             total = 0
+            worksheets = 0
             for info in infos:
                 name = info.filename.lower()
                 if (
@@ -65,7 +93,11 @@ def _archive_safe(data: bytes) -> bool:
                 if total > MAX_EXPANDED:
                     return False
                 if name.endswith((".xml", ".rels")):
-                    content = archive.read(info).lower()
+                    raw_xml = archive.read(info)
+                    if re.fullmatch(r"xl/worksheets/sheet[0-9]+\.xml",name):
+                        worksheets += 1
+                        if not _worksheet_safe(raw_xml): return False
+                    content = raw_xml.lower()
                     if b"<!doctype" in content or b"<!entity" in content:
                         return False
                     # Fail closed on any external relationship indication.
@@ -75,14 +107,16 @@ def _archive_safe(data: bytes) -> bool:
                         b"macroenabled" in content or b"vba" in content
                     ):
                         return False
-            return True
-    except (BadZipFile, OSError, ValueError, RuntimeError):
+            return worksheets == 1
+    except (BadZipFile, OSError, ValueError, RuntimeError, ParseError, DefusedXmlException):
         return False
 
 
 @router.get("/directory/users")
-def list_users(db=Depends(get_db), principal=Depends(get_principal)):
+def list_users(q: str = "", db=Depends(get_db), principal=Depends(get_principal)):
+    if len(q)>80: raise HTTPException(422,"Invalid search")
     query = select(users.c.id, users.c.display_name).where(users.c.active.is_(True))
+    if q.strip(): query=query.where(func.lower(users.c.display_name).contains(q.strip().lower(),autoescape=True))
     if principal.profile == "lms" and principal.role != "admin":
         my_courses = select(memberships.c.group_id).join(
             groups, groups.c.id == memberships.c.group_id
@@ -99,7 +133,7 @@ def list_users(db=Depends(get_db), principal=Depends(get_principal)):
 @router.get("/directory/groups")
 def list_groups(db=Depends(get_db), principal=Depends(get_principal)):
     kind = "unit" if principal.profile == "office" else "course"
-    query = select(groups.c.id, groups.c.name).where(groups.c.kind == kind)
+    query = select(groups.c.id, groups.c.name, groups.c.owner_id).where(groups.c.kind == kind)
     if principal.role != "admin":
         query = query.where(groups.c.id.in_(
             select(memberships.c.group_id).where(
@@ -111,17 +145,30 @@ def list_groups(db=Depends(get_db), principal=Depends(get_principal)):
 
 @router.post("/directory/users/import/preview")
 async def import_preview(
-    file: UploadFile = File(...),
+    request: Request,
     db=Depends(get_db),
     principal=Depends(get_principal),
 ):
     import json
 
     _admin(principal)
+    if not request.headers.get("content-type", "").lower().startswith("multipart/form-data;"):
+        raise HTTPException(415, "Multipart upload required")
+    async def bounded():
+        total=0
+        async for chunk in request.stream():
+            total+=len(chunk)
+            if total>MAX_UPLOAD+16*1024: raise MultiPartException("Upload too large")
+            yield chunk
+    parser=MultiPartParser(request.headers,bounded(),max_files=1,max_fields=0,max_part_size=MAX_UPLOAD)
     try:
-        content = await file.read(MAX_UPLOAD + 1)
+        form=await parser.parse()
+    except (MultiPartException,MultipartParseError): raise HTTPException(422,"Invalid or oversized upload") from None
+    try:
+        if len(form.multi_items())!=1 or not isinstance(form.get("file"),UploadFile): raise HTTPException(422,"Workbook required")
+        content=await form["file"].read(MAX_UPLOAD+1)
     finally:
-        await file.close()
+        await form.close()
     if not _archive_safe(content):
         raise HTTPException(422, "Invalid workbook")
 
@@ -131,10 +178,8 @@ async def import_preview(
             if len(book.worksheets) != 1 or book.worksheets[0].sheet_state != "visible":
                 raise ValueError()
             sheet = book.worksheets[0]
-            # Reject dimensions outside the supported area. XML preflight of
-            # actual coordinates is still required before production use.
-            if sheet.max_row > 501 or sheet.max_column > 4:
-                raise ValueError()
+            # Actual coordinates already checked in bounded worksheet XML.
+            sheet.reset_dimensions()
             iterator = sheet.iter_rows(max_row=501, max_col=4)
             header = next(iterator)
             if tuple(cell.value for cell in header) != (

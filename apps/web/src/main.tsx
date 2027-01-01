@@ -36,6 +36,7 @@ function App() {
   const [error, setError] = useState("");
   const [page, setPage] = useState("home");
   const [refresh, setRefresh] = useState(0);
+  const [copilotInput,setCopilotInput]=useState("");
 
   useEffect(() => {
     get<Runtime>("/runtime").then(r => {
@@ -79,14 +80,14 @@ function App() {
         <button key={id} className={page === id ? "active" : ""} onClick={() => setPage(id)}>{label}</button>)}</nav>
       <main className="content">
         {page === "home" && <Dashboard csrf={session.csrf_token} reload={refresh} profile={runtime.profile} />}
-        {page === "chat" && <Chat csrf={session.csrf_token} />}
+        {page === "chat" && <Chat csrf={session.csrf_token} userId={session.user.id} onCopilot={value=>{setCopilotInput(value);setPage("copilot");}} />}
         {page === "tasks" && <Tasks csrf={session.csrf_token} reload={refresh} />}
-        {page === "calendar" && <Calendar csrf={session.csrf_token} />}
-        {page === "courses" && !office && <Courses csrf={session.csrf_token} />}
+        {page === "calendar" && <Calendar csrf={session.csrf_token} userId={session.user.id} />}
+        {page === "courses" && !office && <Courses csrf={session.csrf_token} role={session.user.role} />}
         {page === "announcements" && office && <Announcements csrf={session.csrf_token} />}
-        {page === "directory" && <Directory />}
+        {page === "directory" && <Directory csrf={session.csrf_token} role={session.user.role} />}
         {page === "notifications" && <Notifications csrf={session.csrf_token} />}
-        {page === "copilot" && <Copilot csrf={session.csrf_token} />}
+        {page === "copilot" && <Copilot csrf={session.csrf_token} initialText={copilotInput} />}
       </main>
     </div>
   </div>;
@@ -136,7 +137,8 @@ function Dashboard({ csrf, reload, profile }: { csrf: string; reload: number; pr
 }
 
 function Tasks({ csrf, reload, compact = false }: { csrf: string; reload: number; compact?: boolean }) {
-  const { data, error } = useLoad<Row>("/tasks", reload);
+  const [tick,bump]=useState(0);
+  const { data, error } = useLoad<Row>("/tasks", reload+tick);
   const rows = arr<Row>(data);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -146,11 +148,11 @@ function Tasks({ csrf, reload, compact = false }: { csrf: string; reload: number
     e.preventDefault(); setMsg("");
     try {
       await post("/tasks", { title, description, ...(due ? { due_at: new Date(due).toISOString() } : {}) }, csrf);
-      setTitle(""); setDescription(""); setMsg("Đã tạo công việc. Tải lại trang để xem cập nhật.");
+      setTitle(""); setDescription(""); bump(x=>x+1);setMsg("Đã tạo công việc.");
     } catch (x) { setMsg(x instanceof Error ? x.message : "Không tạo được công việc."); }
   }
   async function status(t: Row, value: string) {
-    try { await patch(`/tasks/${String(t.id)}`, { status: value }, csrf); setMsg("Đã cập nhật trạng thái."); }
+    try { await patch(`/tasks/${String(t.id)}`, { status: value }, csrf); bump(x=>x+1);setMsg("Đã cập nhật trạng thái."); }
     catch (x) { setMsg(x instanceof Error ? x.message : "Cập nhật thất bại."); }
   }
   return <section><Heading title={compact ? "Công việc" : "Công việc"} />
@@ -170,165 +172,387 @@ function Tasks({ csrf, reload, compact = false }: { csrf: string; reload: number
   </section>;
 }
 
-function Calendar({ csrf }: { csrf: string }) {
-  const { data, error } = useLoad<Row>("/calendar");
+function Calendar({ csrf,userId }: { csrf: string;userId:string }) {
+  const {data:groups}=useLoad<Row[]>("/directory/groups");const [groupId,setGroupId]=useState("");
+  const [remindTitle,setRemindTitle]=useState(""),[remindAt,setRemindAt]=useState("");
+  const [tick,bump]=useState(0);
+  const { data, error } = useLoad<Row>("/calendar",tick);
   const rows = arr<Row>(data);
+  const {data:reminders}=useLoad<Row[]>("/reminders",tick);
   const [title, setTitle] = useState(""); const [start, setStart] = useState(""); const [end, setEnd] = useState("");
   const [msg, setMsg] = useState("");
   async function add(e: React.FormEvent) {
     e.preventDefault();
-    try { await post("/calendar", { title, start_at: new Date(start).toISOString(), ...(end ? { end_at: new Date(end).toISOString() } : {}) }, csrf); setMsg("Đã tạo sự kiện."); }
+    try { await post("/calendar", { title, ...(groupId?{group_id:groupId}:{}), start_at: new Date(start).toISOString(), ...(end ? { end_at: new Date(end).toISOString() } : {}) }, csrf); bump(x=>x+1);setMsg("Đã tạo sự kiện."); }
     catch (x) { setMsg(x instanceof Error ? x.message : "Không tạo được sự kiện."); }
   }
   return <><Heading title="Lịch" />
     <form className="card form-grid" onSubmit={add}>
       <label>Tiêu đề<input required value={title} onChange={e => setTitle(e.target.value)} /></label>
       <label>Bắt đầu<input type="datetime-local" required value={start} onChange={e => setStart(e.target.value)} /></label>
-      <label>Kết thúc (không bắt buộc)<input type="datetime-local" value={end} onChange={e => setEnd(e.target.value)} /></label><button>Tạo sự kiện</button>
+      <label>Kết thúc (không bắt buộc)<input type="datetime-local" value={end} onChange={e => setEnd(e.target.value)} /></label><label>Lịch<select value={groupId} onChange={e=>setGroupId(e.target.value)}><option value="">Lịch cá nhân</option>{(groups??[]).filter(g=>g.owner_id===userId).map(g=><option key={text(g.id)} value={text(g.id)}>{text(g.name)} (lịch chung)</option>)}</select></label><button>Tạo sự kiện</button>
     </form>
     {msg && <Notice>{msg}</Notice>}{error ? <Notice>{error}</Notice> : !data ? <Notice>Đang tải…</Notice> :
-      rows.length ? <div className="stack">{rows.map(r => <article className="card" key={String(r.id)}><h3>{text(r.title)}</h3><p>{stamp(r.start_at)} — {stamp(r.end_at)}</p></article>)}</div> : <Empty>Lịch trống.</Empty>}
+      rows.length ? <div className="stack">{rows.map(r => <article className="card" key={String(r.id)}><h3>{text(r.title)}</h3><p>{r.group_id?"Lịch chung":"Lịch cá nhân / hạn việc"} · {stamp(r.start_at)} — {stamp(r.end_at)}</p></article>)}</div> : <Empty>Lịch trống.</Empty>}
+    <h2>Nhắc việc cá nhân</h2><form className="card form-grid" onSubmit={async e=>{e.preventDefault();try{await post("/reminders",{title:remindTitle,remind_at:new Date(remindAt).toISOString()},csrf);setRemindTitle("");setRemindAt("");bump(x=>x+1);}catch(x){setMsg(x instanceof Error?x.message:"Không tạo được nhắc việc");}}}><label>Nhắc việc<input required value={remindTitle} onChange={e=>setRemindTitle(e.target.value)}/></label><label>Thời gian<input type="datetime-local" required value={remindAt} onChange={e=>setRemindAt(e.target.value)}/></label><button>Thêm nhắc việc</button></form>{(reminders??[]).map(r=><article className="card" key={text(r.id)}>{text(r.title)} · {stamp(r.remind_at)} {r.due?"(đến hạn)":""}</article>)}
   </>;
 }
 
-function Chat({ csrf }: { csrf: string }) {
-  const { data, error } = useLoad<Row>("/conversations");
-  const conversations = arr<Row>(data);
-  const [id, setId] = useState(""); const [messages, setMessages] = useState<Row[]>([]);
-  const [title, setTitle] = useState(""); const [body, setBody] = useState(""); const [msg, setMsg] = useState("");
+function Chat({ csrf, userId, onCopilot }: { csrf: string; userId: string; onCopilot:(value:string)=>void }) {
+  const [tick, setTick] = useState(0);
+  const { data: conversationData, error } = useLoad<Row>("/conversations", tick);
+  const { data: directoryData } = useLoad<Row>("/directory/users");
+  const conversations = arr<Row>(conversationData);
+  const people = arr<Row>(directoryData).filter(p => p.id !== userId);
+  const [id, setId] = useState("");
+  const [messages, setMessages] = useState<Row[] | null>(null);
+  const [title, setTitle] = useState("");
+  const [members, setMembers] = useState<string[]>([]);
+  const [body, setBody] = useState("");
+  const [notice, setNotice] = useState("");
+  const [errorText, setErrorText] = useState("");
+  const [busy, setBusy] = useState(false);
+
   useEffect(() => {
     if (!id) { setMessages([]); return; }
     const c = new AbortController();
-    fetch(`/api/conversations/${id}/messages`, { credentials: "same-origin", signal: c.signal })
-      .then(r => r.json()).then(x => { if (!c.signal.aborted) setMessages(arr<Row>(x)); })
-      .catch(() => { if (!c.signal.aborted) setMsg("Không tải được tin nhắn."); });
-    return () => c.abort();
-  }, [id]);
-  async function send(e: React.FormEvent) {
-    e.preventDefault();
-    try { await post(`/conversations/${id}/messages`, { text: body }, csrf); setBody(""); setMsg("Đã gửi tin nhắn."); }
-    catch (x) { setMsg(x instanceof Error ? x.message : "Gửi thất bại."); }
-  }
+    setMessages(null);
+    const load = () => fetch(`/api/conversations/${encodeURIComponent(id)}/messages`, {
+      credentials: "same-origin", signal: c.signal
+    }).then(async r => {
+      const result = await r.json();
+      if (!r.ok) throw new Error(result.detail || "Không tải được tin nhắn.");
+      if (!c.signal.aborted) setMessages(arr<Row>(result));
+    });
+    void load().catch(e => { if (!c.signal.aborted) setErrorText(e.message); });
+    const timer = window.setInterval(() => {
+      void load().catch(e => { if (!c.signal.aborted) setErrorText(e.message); });
+    }, 4000);
+    return () => { c.abort(); window.clearInterval(timer); };
+  }, [id, tick]);
+
   async function create(e: React.FormEvent) {
     e.preventDefault();
+    if (!members.length) { setErrorText("Chọn ít nhất một thành viên."); return; }
+    setBusy(true); setErrorText(""); setNotice("");
     try {
-      const c = await post<Row>("/conversations", { title, member_ids: [] }, csrf);
-      setTitle(""); setId(text(c.id)); setMsg("Đã tạo cuộc trò chuyện.");
-    } catch (x) { setMsg(x instanceof Error ? x.message : "Không tạo được cuộc trò chuyện."); }
+      const created = await post<Row>("/conversations", {
+        title: title.trim(), member_ids: members
+      }, csrf);
+      setTitle(""); setMembers([]);
+      setId(text(created.id)); setTick(x => x + 1);
+      setNotice("Đã tạo cuộc trò chuyện.");
+    } catch (e) {
+      setErrorText(e instanceof Error ? e.message : "Không tạo được cuộc trò chuyện.");
+    } finally { setBusy(false); }
   }
-  return <><Heading title="Trò chuyện" />
-    <form className="card inline" onSubmit={create}><label>Tên nhóm<input required value={title} onChange={e => setTitle(e.target.value)} /></label><button>Tạo nhóm</button></form>
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    if (!id || !body.trim()) return;
+    setBusy(true); setErrorText(""); setNotice("");
+    try {
+      await post(`/conversations/${encodeURIComponent(id)}/messages`, { text: body.trim() }, csrf);
+      setBody("");
+      setTick(x => x + 1);
+    } catch (e) {
+      setErrorText(e instanceof Error ? e.message : "Gửi tin nhắn thất bại.");
+    } finally { setBusy(false); }
+  }
+
+  return <>
+    <Heading title="Trò chuyện" />
+    <form className="card form-grid" onSubmit={create}>
+      <h2>Tạo nhóm trò chuyện</h2>
+      <label>Tên nhóm<input required maxLength={160} value={title}
+        onChange={e => setTitle(e.target.value)} /></label>
+      <fieldset className="member-picker">
+        <legend>Thành viên</legend>
+        {people.map(person => {
+          const personId = text(person.id);
+          return <label className="member-option" key={personId}>
+            <input type="checkbox" checked={members.includes(personId)} disabled={busy}
+              onChange={e => setMembers(current => e.target.checked
+                ? [...current, personId] : current.filter(x => x !== personId))} />
+            {text(person.display_name)}
+          </label>;
+        })}
+      </fieldset>
+      <button disabled={busy || !members.length}>{busy ? "Đang tạo…" : "Tạo nhóm"}</button>
+    </form>
+
     {error && <Notice>{error}</Notice>}
-    <label>Cuộc trò chuyện<select value={id} onChange={e => setId(e.target.value)}><option value="">Chọn nhóm</option>{conversations.map(c => <option key={String(c.id)} value={String(c.id)}>{text(c.title)}</option>)}</select></label>
-    {id && <><div className="stack">{messages.map(m => <article className="card" key={String(m.id)}><strong>{text(m.sender_name)}</strong><p>{text(m.text)}</p><small>{stamp(m.created_at)}</small></article>)}</div>
-      <form className="inline" onSubmit={send}><label>Tin nhắn<input required value={body} onChange={e => setBody(e.target.value)} /></label><button>Gửi</button></form></>}
-    {msg && <Notice>{msg}</Notice>}
+    {errorText && <p role="alert">{errorText}</p>}
+    {notice && <Notice>{notice}</Notice>}
+    {error ? null : !conversationData ? <Notice>Đang tải cuộc trò chuyện…</Notice> :
+      <label>Cuộc trò chuyện
+        <select value={id} disabled={busy} onChange={e => { setId(e.target.value); setErrorText(""); }}>
+          <option value="">Chọn nhóm</option>
+          {conversations.map(c =>
+            <option key={text(c.id)} value={text(c.id)}>{text(c.title)}</option>)}
+        </select>
+      </label>}
+    {id && (messages === null ? <Notice>Đang tải tin nhắn…</Notice> :
+      <div className="stack">{messages.map(m =>
+        <article className="card" key={text(m.id)}>
+          <strong>{text(m.sender_name)}</strong><p>{text(m.text)}</p>
+          <small>{stamp(m.created_at)}</small><button className="quiet" onClick={()=>onCopilot(text(m.text))}>Tạo việc với AI</button>
+        </article>)}</div>)}
+    {id && <ParentFiles csrf={csrf} kind="conversation" id={id} canUpload/>}
+    {id && <form className="inline" onSubmit={send}>
+      <label>Tin nhắn<input required maxLength={10000} value={body} disabled={busy}
+        onChange={e => setBody(e.target.value)} /></label>
+      <button disabled={busy || !body.trim()}>{busy ? "Đang gửi…" : "Gửi"}</button>
+    </form>}
   </>;
 }
 
-function Courses({ csrf }: { csrf: string }) {
+function Courses({ csrf, role }: { csrf: string; role: string }) {
   const { data, error } = useLoad<Row>("/courses");
   const courses = arr<Row>(data);
-  const [id, setId] = useState(""); const [assignments, setAssignments] = useState<Row[]>([]);
-  const [materials, setMaterials] = useState<Row[]>([]); const [body, setBody] = useState(""); const [msg, setMsg] = useState("");
+  const [courseId, setCourseId] = useState("");
+  const [materials, setMaterials] = useState<Row[]>([]);
+  const [assignments, setAssignments] = useState<Row[]>([]);
+  const [submissions, setSubmissions] = useState<Record<string, Row[]>>({});
+  const [materialTitle, setMaterialTitle] = useState("");
+  const [materialBody, setMaterialBody] = useState("");
+  const [assignmentTitle, setAssignmentTitle] = useState("");
+  const [assignmentDescription, setAssignmentDescription] = useState("");
+  const [assignmentDue, setAssignmentDue] = useState("");
+  const [submissionBody, setSubmissionBody] = useState<Record<string, string>>({});
+  const [feedback, setFeedback] = useState<Record<string, string>>({});
+  const [grade, setGrade] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [tick, setTick] = useState(0);
+
   useEffect(() => {
-    if (!id) return;
+    if (!courseId) {
+      setMaterials([]); setAssignments([]); setSubmissions({}); return;
+    }
     const c = new AbortController();
-    Promise.all([`/courses/${id}/assignments`, `/courses/${id}/materials`].map(p =>
-      fetch(`/api${p}`, { credentials: "same-origin", signal: c.signal }).then(r => r.json())))
-      .then(([a, m]) => { if (!c.signal.aborted) { setAssignments(arr<Row>(a)); setMaterials(arr<Row>(m)); } })
-      .catch(() => { if (!c.signal.aborted) setMsg("Không tải được nội dung khóa học."); });
-    return () => c.abort();
-  }, [id]);
-  async function submit(a: Row) {
-    try { await post(`/assignments/${String(a.id)}/submissions`, { body }, csrf); setBody(""); setMsg("Đã nộp bài."); }
-    catch (e) { setMsg(e instanceof Error ? e.message : "Nộp bài thất bại."); }
+    let active = true;
+    const refresh = async () => {
+      try {
+        const [m, a] = await Promise.all([
+          fetch(`/api/courses/${encodeURIComponent(courseId)}/materials`, {
+            credentials: "same-origin", signal: c.signal
+          }).then(async r => {
+            const x = await r.json(); if (!r.ok) throw new Error(x.detail || "Tải tài liệu thất bại."); return arr<Row>(x);
+          }),
+          fetch(`/api/courses/${encodeURIComponent(courseId)}/assignments`, {
+            credentials: "same-origin", signal: c.signal
+          }).then(async r => {
+            const x = await r.json(); if (!r.ok) throw new Error(x.detail || "Tải bài tập thất bại."); return arr<Row>(x);
+          })
+        ]);
+        if (!active) return;
+        setMaterials(m); setAssignments(a); setLoadError(""); setLoaded(true);
+        if (role === "teacher" || role === "student") {
+          const pairs = await Promise.all(a.map(async item => {
+            const rows = await fetch(`/api/assignments/${encodeURIComponent(String(item.id))}/submissions`, {
+              credentials: "same-origin", signal: c.signal
+            }).then(async r => {
+              const x = await r.json(); if (!r.ok) throw new Error(x.detail || "Tải bài nộp thất bại."); return arr<Row>(x);
+            });
+            return [String(item.id), rows] as const;
+          }));
+          if (active) setSubmissions(Object.fromEntries(pairs));
+        }
+      } catch (e) {
+        if (active && !c.signal.aborted) {
+          setMaterials([]); setAssignments([]); setSubmissions({});
+          setLoadError(e instanceof Error ? e.message : "Không tải được dữ liệu khóa học.");
+        }
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => { if (active) setTick(x => x + 1); }, 10000);
+    return () => { active = false; c.abort(); window.clearInterval(timer); };
+  }, [courseId, role, tick]);
+
+  async function mutate(action: () => Promise<void>) {
+    setBusy(true); setMessage("");
+    try { await action(); setTick(x => x + 1); }
+    catch (e) { setMessage(e instanceof Error ? e.message : "Thao tác thất bại."); }
+    finally { setBusy(false); }
   }
-  async function feedback(s: Row) {
-    const value = prompt("Nhập phản hồi:");
-    if (value === null) return;
-    try { await post(`/submissions/${String(s.id)}/feedback`, { feedback: value }, csrf); setMsg("Đã gửi phản hồi."); }
-    catch (e) { setMsg(e instanceof Error ? e.message : "Gửi phản hồi thất bại."); }
-  }
-  return <><Heading title="Khóa học" />
+
+  return <section className="stack">
+    <Heading title="Khóa học" />
     {error && <Notice>{error}</Notice>}
-    <label>Khóa học<select value={id} onChange={e => setId(e.target.value)}><option value="">Chọn khóa học</option>{courses.map(c => <option key={String(c.id)} value={String(c.id)}>{text(c.name || c.title)}</option>)}</select></label>
-    {id && <><h2>Tài liệu</h2>{materials.map(m => <article className="card" key={String(m.id)}><h3>{text(m.title)}</h3><p>{text(m.body)}</p></article>)}
-      <h2>Bài tập</h2>{assignments.map(a => <article className="card" key={String(a.id)}>
-        <h3>{text(a.title)}</h3><p>{text(a.description)} · Hạn {stamp(a.due_at)}</p>
-        <form className="inline" onSubmit={e => { e.preventDefault(); void submit(a); }}><label>Bài làm<textarea required value={body} onChange={e => setBody(e.target.value)} /></label><button>Nộp bài</button></form>
-        {arr<Row>(a.submissions).map(s => <div key={String(s.id)}><p>{text(s.body)} · Phản hồi: {text(s.feedback) || "Chưa có"}</p><button onClick={() => void feedback(s)}>Phản hồi</button></div>)}
-      </article>)}</>}
-    {msg && <Notice>{msg}</Notice>}
-  </>;
+    {data === null ? <Notice>Đang tải khóa học…</Notice> : courses.length === 0
+      ? <Empty>Không có khóa học được cấp quyền.</Empty>
+      : <label>Khóa học<select value={courseId} disabled={busy}
+          onChange={e => { setCourseId(e.target.value); setLoaded(false); setMaterials([]);setAssignments([]);setSubmissions({});setLoadError(""); setMessage(""); }}>
+          <option value="">Chọn khóa học</option>
+          {courses.map(c => <option key={text(c.id)} value={text(c.id)}>{text(c.name)}</option>)}
+        </select></label>}
+    {message && <Notice>{message}</Notice>}
+    {courseId && (loadError ? <p role="alert">{loadError}</p> :
+      !loaded ? <Notice>Đang tải tài liệu và bài tập…</Notice> : null)}
+    {courseId && !loadError && loaded && <>
+      <ParentFiles csrf={csrf} kind="course" id={courseId} canUpload={role === "teacher"}/>
+      <section className="stack"><h2>Tài liệu</h2>
+        {materials.length ? materials.map(m => <article className="card" key={text(m.id)}>
+          <h3>{text(m.title)}</h3><p>{text(m.body)}</p>
+        </article>) : <Empty>Chưa có tài liệu.</Empty>}
+      </section>
+
+      {role === "teacher" && <form className="card form-grid" onSubmit={e => {
+        e.preventDefault();
+        void mutate(async () => {
+          await post(`/courses/${encodeURIComponent(courseId)}/materials`,
+            { title: materialTitle.trim(), body: materialBody.trim() }, csrf);
+          setMaterialTitle(""); setMaterialBody("");
+        });
+      }}>
+        <h2>Đăng tài liệu</h2>
+        <label>Tiêu đề<input required maxLength={160} value={materialTitle} disabled={busy}
+          onChange={e => setMaterialTitle(e.target.value)} /></label>
+        <label>Nội dung<textarea maxLength={10000} value={materialBody} disabled={busy}
+          onChange={e => setMaterialBody(e.target.value)} /></label>
+        <button disabled={busy}>Đăng tài liệu</button>
+      </form>}
+
+      <section className="stack"><h2>Bài tập</h2>
+        {assignments.length ? assignments.map(a => {
+          const aid = text(a.id);
+          const rows = submissions[aid] ?? [];
+          return <article className="card" key={aid}>
+            <h3>{text(a.title)}</h3><p>{text(a.description)}</p>
+            <p>Hạn: {stamp(a.due_at)}</p>
+            {role === "student" && (rows.length ? rows.map(s => <div key={text(s.id)}>
+              <h4>Bài đã nộp</h4><p>{text(s.body)}</p>
+              <p>Phản hồi: {text(s.feedback) || "Chưa có phản hồi"}</p>
+              {text(s.grade) && <p>Điểm: {text(s.grade)}</p>}
+            </div>) : <form onSubmit={e => {
+              e.preventDefault();
+              void mutate(async () => {
+                await post(`/assignments/${encodeURIComponent(aid)}/submissions`,
+                  { body: (submissionBody[aid] ?? "").trim() }, csrf);
+                setSubmissionBody(v => ({ ...v, [aid]: "" }));
+              });
+            }}>
+              <label>Bài làm<textarea required maxLength={10000} disabled={busy}
+                value={submissionBody[aid] ?? ""}
+                onChange={e => setSubmissionBody(v => ({ ...v, [aid]: e.target.value }))} /></label>
+              <button disabled={busy}>Nộp bài</button>
+            </form>)}
+            {role === "teacher" && (rows.length ? rows.map(s => <form key={text(s.id)}
+              className="card" onSubmit={e => {
+                e.preventDefault();
+                void mutate(() => post(`/submissions/${encodeURIComponent(text(s.id))}/feedback`,
+                  { feedback: (feedback[text(s.id)] ?? text(s.feedback)).trim(), grade: grade[text(s.id)] ?? (text(s.grade) || null) }, csrf)
+                  .then(() => undefined));
+              }}>
+              <h4>Bài nộp · {text(s.author_id)}</h4><p>{text(s.body)}</p>
+              <label>Phản hồi<textarea required maxLength={10000} disabled={busy}
+                value={feedback[text(s.id)] ?? text(s.feedback)}
+                onChange={e => setFeedback(v => ({ ...v, [text(s.id)]: e.target.value }))} /></label>
+              <label>Điểm (không bắt buộc)<input maxLength={40} disabled={busy}
+                value={grade[text(s.id)] ?? text(s.grade)}
+                onChange={e => setGrade(v => ({ ...v, [text(s.id)]: e.target.value }))} /></label>
+              <button disabled={busy}>Lưu phản hồi</button>
+            </form>) : <Empty>Chưa có bài nộp.</Empty>)}
+          </article>;
+        }) : <Empty>Chưa có bài tập.</Empty>}
+      </section>
+
+      {role === "teacher" && <form className="card form-grid" onSubmit={e => {
+        e.preventDefault();
+        void mutate(async () => {
+          const dueAt = assignmentDue ? new Date(assignmentDue).toISOString() : null;
+          await post(`/courses/${encodeURIComponent(courseId)}/assignments`, {
+            title: assignmentTitle.trim(), description: assignmentDescription.trim(), due_at: dueAt
+          }, csrf);
+          setAssignmentTitle(""); setAssignmentDescription(""); setAssignmentDue("");
+        });
+      }}>
+        <h2>Tạo bài tập</h2>
+        <label>Tiêu đề<input required maxLength={160} value={assignmentTitle} disabled={busy}
+          onChange={e => setAssignmentTitle(e.target.value)} /></label>
+        <label>Mô tả<textarea maxLength={10000} value={assignmentDescription} disabled={busy}
+          onChange={e => setAssignmentDescription(e.target.value)} /></label>
+        <label>Hạn (giờ địa phương)<input type="datetime-local" value={assignmentDue} disabled={busy}
+          onChange={e => setAssignmentDue(e.target.value)} /></label>
+        <button disabled={busy}>Đăng bài tập</button>
+      </form>}
+    </>}
+  </section>;
 }
 
 function Announcements({ csrf }: { csrf: string }) {
-  const { data, error } = useLoad<Row>("/announcements");
+  const [tick,bump]=useState(0);
+  const { data, error } = useLoad<Row>("/announcements",tick);
   const rows = arr<Row>(data); const [title, setTitle] = useState(""); const [body, setBody] = useState(""); const [msg, setMsg] = useState("");
-  async function ack(a: Row) { try { await post(`/announcements/${String(a.id)}/ack`, {}, csrf); setMsg("Đã xác nhận."); } catch (e) { setMsg(e instanceof Error ? e.message : "Thất bại."); } }
+  async function ack(a: Row) { try { await post(`/announcements/${String(a.id)}/ack`, {}, csrf); bump(x=>x+1);setMsg("Đã xác nhận."); } catch (e) { setMsg(e instanceof Error ? e.message : "Thất bại."); } }
   return <><Heading title="Thông báo" />
     <form className="card form-grid" onSubmit={async e => {
       e.preventDefault();
-      try { await post("/announcements", { title, text: body }, csrf); setTitle(""); setBody(""); setMsg("Đã đăng thông báo."); }
+      try { await post("/announcements", { title, text: body }, csrf); setTitle(""); setBody(""); bump(x=>x+1);setMsg("Đã đăng thông báo."); }
       catch (x) { setMsg(x instanceof Error ? x.message : "Không đăng được."); }
     }}><label>Tiêu đề<input required maxLength={160} value={title} onChange={e => setTitle(e.target.value)} /></label>
       <label>Nội dung<textarea required maxLength={10000} value={body} onChange={e => setBody(e.target.value)} /></label><button>Đăng</button></form>
     {msg && <Notice>{msg}</Notice>}{error ? <Notice>{error}</Notice> : !data ? <Notice>Đang tải…</Notice> : rows.map(a =>
-      <article className="card" key={String(a.id)}><h3>{text(a.title)}</h3><p>{text(a.text)}</p><small>{stamp(a.published_at)}</small>
+      <article className="card" key={String(a.id)}><h3>{text(a.title)}</h3><p>{text(a.body || a.text)}</p><small>{stamp(a.created_at || a.published_at)}</small>
         {!a.acknowledged_at && <button onClick={() => void ack(a)}>Xác nhận đã đọc</button>}</article>)}
   </>;
 }
 
-function Directory() {
-  const [q, setQ] = useState(""); const [rows, setRows] = useState<Row[] | null>(null); const [error, setError] = useState("");
-  useEffect(() => {
-    const c = new AbortController();
-    const timer = setTimeout(() => fetch(`/api/directory/users?q=${encodeURIComponent(q.slice(0, 80))}`, { credentials: "same-origin", signal: c.signal })
-      .then(r => r.json()).then(x => { if (!c.signal.aborted) setRows(arr<Row>(x)); })
-      .catch(() => { if (!c.signal.aborted) { setRows([]); setError("Danh bạ không khả dụng."); } }), 180);
-    return () => { clearTimeout(timer); c.abort(); };
-  }, [q]);
-  return <><Heading title="Danh bạ" /><label>Tìm kiếm<input maxLength={80} value={q} onChange={e => setQ(e.target.value)} /></label>
-    {error ? <Notice>{error}</Notice> : !rows ? <Notice>Đang tìm…</Notice> : rows.length ? rows.map(r => <article className="card" key={String(r.id)}>{text(r.display_name)}</article>) : <Empty>Không có kết quả.</Empty>}
+function ParentFiles({csrf,kind,id,canUpload}:{csrf:string;kind:"conversation"|"course";id:string;canUpload:boolean}) {
+  const [tick,bump]=useState(0),[message,setMessage]=useState("");
+  const path=`/files?parent_type=${kind}&parent_id=${encodeURIComponent(id)}`;
+  const {data,error}=useLoad<Row[]>(path,tick);
+  return <section className="card"><h3>Tệp đính kèm</h3>
+    {error && <Notice>{error}</Notice>}{message && <Notice>{message}</Notice>}
+    {(data??[]).map(f=><p key={text(f.id)}><a href={`/api/files/${encodeURIComponent(text(f.id))}`} download>{text(f.name)}</a> · {String(f.size_bytes)} byte</p>)}
+    {canUpload && <form className="inline" onSubmit={async e=>{e.preventDefault();const form=e.currentTarget;const fd=new FormData(form);fd.append("parent_type",kind);fd.append("parent_id",id);try{await api("/files",{method:"POST",body:fd},csrf);form.reset();bump(v=>v+1);setMessage("Đã tải lên");}catch(x){setMessage(x instanceof Error?x.message:"Tải lên thất bại");}}}>
+      <label>Tệp mẫu<input name="file" type="file" required accept={kind==="course"?".txt,.pdf,.png,.jpg,.jpeg,.zip":".txt,.pdf,.png,.jpg,.jpeg"}/></label><button>Tải lên</button>
+    </form>}
+  </section>;
+}
+function Directory({csrf,role}:{csrf:string;role:string}) {
+  const [q,setQ]=useState(""),[tick,bump]=useState(0),[message,setMessage]=useState(""),[preview,setPreview]=useState<Row|null>(null),[busy,setBusy]=useState(false);
+  const {data:rows,error}=useLoad<Row[]>(`/directory/users?q=${encodeURIComponent(q.slice(0,80))}`,tick);
+  const {data:groups}=useLoad<Row[]>("/directory/groups");
+  async function inspect(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);setPreview(null);setMessage("");try{const f=new FormData(e.currentTarget);setPreview(await api<Row>("/directory/users/import/preview",{method:"POST",body:f},csrf));}catch(x){setMessage(x instanceof Error?x.message:"Không đọc được Excel");}finally{setBusy(false);}}
+  async function confirmImport(){if(!preview?.can_confirm)return;setBusy(true);try{await post("/directory/users/import/confirm",{preview_id:preview.id},csrf);setPreview(null);bump(x=>x+1);setMessage("Đã tạo tài khoản; cần đặt mật khẩu riêng trước khi đăng nhập.");}catch(x){setMessage(x instanceof Error?x.message:"Nhập thất bại");}finally{setBusy(false);}}
+  return <><Heading title="Danh bạ"/><label>Tìm kiếm<input maxLength={80} value={q} onChange={e=>setQ(e.target.value)}/></label>{error&&<Notice>{error}</Notice>}
+    {(rows??[]).map(r=><article className="card" key={text(r.id)}>{text(r.display_name)}</article>)}
+    <h2>Đơn vị / Lớp học</h2>{(groups??[]).map(g=><article className="card" key={text(g.id)}>{text(g.name)}{role==="admin"&&<small> · ID {text(g.id)}</small>}</article>)}
+    {role==="admin"&&<section className="card"><h2>Nhập tài khoản từ Excel</h2><p>Cột: username, display_name, role, group_ids. Không nhập mật khẩu.</p><form className="inline" onSubmit={inspect}><label>Tệp .xlsx<input type="file" name="file" accept=".xlsx" required disabled={busy}/></label><button disabled={busy}>Xem trước</button></form>
+      {preview&&<><h3>Bản xem trước</h3><p>{arr<Row>(preview.rows).length} dòng hợp lệ, {arr<Row>(preview.issues).length} lỗi</p>{arr<Row>(preview.rows).map((r,i)=><p key={i}>{text(r.username)} · {text(r.display_name)} · {text(r.role)}</p>)}{arr<Row>(preview.issues).map((r,i)=><p key={i}>Dòng {String(r.row)}: {text(r.code)}</p>)}<button disabled={busy||!preview.can_confirm} onClick={()=>void confirmImport()}>Xác nhận nhập</button></>}
+      {message&&<Notice>{message}</Notice>}</section>}
   </>;
 }
 
 function Notifications({ csrf }: { csrf: string }) {
-  const { data, error } = useLoad<Row>("/notifications");
+  const [tick,bump]=useState(0);
+  const { data, error } = useLoad<Row>("/notifications",tick);
   const rows = arr<Row>(data); const [busy, setBusy] = useState("");
   return <><Heading title="Hộp thông báo" />{error ? <Notice>{error}</Notice> : !data ? <Notice>Đang tải…</Notice> :
     rows.length ? rows.map(n => <article className="card inline" key={String(n.id)}><div><b>{text(n.kind)}</b><p>{stamp(n.created_at)}</p></div>
       {!n.read_at && <button disabled={busy === String(n.id)} onClick={async () => {
         setBusy(String(n.id));
-        try { await post(`/notifications/${String(n.id)}/read`, {}, csrf); }
+        try { await post(`/notifications/${String(n.id)}/read`, {}, csrf);bump(x=>x+1); }
         catch { /* Keep item visible; retry is safe because endpoint is idempotent. */ }
         finally { setBusy(""); }
       }}>Đánh dấu đã đọc</button>}</article>) : <Empty>Không có thông báo.</Empty>}</>;
 }
 
-function Copilot({ csrf }: { csrf: string }) {
-  const [input, setInput] = useState(""); const [draft, setDraft] = useState<Row | null>(null);
-  const [reply, setReply] = useState(""); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
-  async function send(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setError(""); setDraft(null);
-    try { const d = await post<Row>("/copilot/draft", { text: input }, csrf); setDraft(d); setReply(text(d.title)); }
-    catch { setError("Trợ lý không khả dụng. Bạn vẫn có thể thao tác thủ công."); }
-    finally { setBusy(false); }
-  }
-  return <><Heading title="Trợ lý" subtitle="Bản nháp chỉ thực hiện sau khi bạn xác nhận." />
-    <form className="card" onSubmit={send}><label>Yêu cầu<textarea required maxLength={2000} value={input} onChange={e => setInput(e.target.value)} /></label><button disabled={busy}>Tạo bản nháp</button></form>
-    {error && <Notice>{error}</Notice>}{draft && <article className="card"><p>{text(draft.provider) === "fixture" ? "Fixture demo · " : ""}{text(draft.action)}</p>
-      <label>Tiêu đề<input value={reply} onChange={e => setReply(e.target.value)} /></label>
-      <label>Mô tả<textarea value={text(draft.description)} readOnly /></label>
-      <button disabled={busy} onClick={async () => {
-        try { const updated = await patch<Row>(`/copilot/drafts/${String(draft.id)}`, { title: reply, description: text(draft.description), due_at: draft.due_at ?? null, version: draft.version }, csrf); setDraft(updated); }
-        catch { setError("Không lưu được bản nháp."); }
-      }}>Lưu chỉnh sửa</button>
-      <button disabled={busy || text(draft.status) !== "pending"} onClick={async () => {
-        try { const done = await post<Row>(`/copilot/drafts/${String(draft.id)}/confirm`, {version: draft.version}, csrf); setDraft(done); }
-        catch { setError("Không xác nhận được bản nháp."); }
-      }}>Xác nhận thực hiện</button>
+function Copilot({ csrf,initialText }: { csrf: string;initialText:string }) {
+  const [input,setInput]=useState(initialText.slice(0,2000));const [draft,setDraft]=useState<Row|null>(null);
+  const [title,setTitle]=useState(""),[description,setDescription]=useState(""),[due,setDue]=useState("");const [error,setError]=useState(""),[busy,setBusy]=useState(false),[dirty,setDirty]=useState(false),[saved,setSaved]=useState(false);
+  async function send(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");setDraft(null);setSaved(false);try{const d=await post<Row>("/copilot/draft",{text:input},csrf);setDraft(d);setTitle(text(d.title));setDescription(text(d.description));const date=new Date(text(d.due_at));setDue(Number.isFinite(date.getTime())?new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16):"");setDirty(false);}catch(x){setError(x instanceof Error?x.message:"Trợ lý không khả dụng");}finally{setBusy(false);}}
+  async function save(){if(!draft)return;setBusy(true);setError("");try{const d=await patch<Row>(`/copilot/drafts/${text(draft.id)}`,{title,description,due_at:due?new Date(due).toISOString():null,version:draft.version},csrf);setDraft(d);setDirty(false);setSaved(true);}catch(x){setError(x instanceof Error?x.message:"Không lưu được");}finally{setBusy(false);}}
+  async function confirm(){if(!draft||dirty)return;setBusy(true);setError("");try{const done=await post<Row>(`/copilot/drafts/${text(draft.id)}/confirm`,{version:draft.version},csrf);setDraft({...draft,...done});}catch(x){setError(x instanceof Error?x.message:"Không xác nhận được");}finally{setBusy(false);}}
+  async function cancel(){if(!draft)return;setBusy(true);try{setDraft(await post<Row>(`/copilot/drafts/${text(draft.id)}/cancel`,{version:draft.version},csrf));}catch(x){setError(x instanceof Error?x.message:"Không hủy được");}finally{setBusy(false);}}
+  return <><Heading title="Trợ lý AI" subtitle="Chỉ thực hiện sau khi bạn xem lại và xác nhận."/><form className="card form-grid" onSubmit={send}><label>Yêu cầu<textarea required maxLength={2000} value={input} onChange={e=>setInput(e.target.value)}/></label><button disabled={busy}>Tạo bản nháp</button></form>{error&&<Notice>{error}</Notice>}
+    {draft&&<article className="card form-grid"><p><strong>{draft.provider==="fixture"?"Dữ liệu minh họa (fixture)":"AI nội bộ"}</strong> · {text(draft.status)}</p>
+      {draft.status==="pending"?<><label>Tiêu đề<input required value={title} onChange={e=>{setTitle(e.target.value);setDirty(true);setSaved(false);}}/></label><label>Mô tả<textarea value={description} onChange={e=>{setDescription(e.target.value);setDirty(true);setSaved(false);}}/></label><label>Hạn (để trống nếu không có)<input type="datetime-local" value={due} onChange={e=>{setDue(e.target.value);setDirty(true);setSaved(false);}}/></label>{arr<string>(draft.missing_fields).length>0&&<Notice>Hãy chọn hoặc xác nhận bỏ hạn bằng nút Lưu chỉnh sửa.</Notice>}<button disabled={busy||!title.trim()} onClick={()=>void save()}>Lưu chỉnh sửa</button>{saved&&<Notice>Đã lưu bản nháp.</Notice>}<button disabled={busy||dirty||arr<string>(draft.missing_fields).length>0} onClick={()=>void confirm()}>Xác nhận tạo công việc</button><button className="quiet" disabled={busy} onClick={()=>void cancel()}>Hủy bản nháp</button></>:<Notice>{draft.status==="confirmed"?"Đã tạo công việc. Mở mục Công việc để xem.":text(draft.status)}</Notice>}
     </article>}</>;
 }
 

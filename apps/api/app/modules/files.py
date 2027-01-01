@@ -287,6 +287,15 @@ class _Download(StreamingResponse):
             self.source.close()
 
 
+@router.get("/files")
+def list_files(parent_type: str,parent_id: str,db=Depends(get_db),principal=Depends(get_principal)):
+    parent_id=_uuid(parent_id)
+    _check_parent(db,principal,parent_type,parent_id)
+    fields=[files.c.id,files.c.parent_type,files.c.parent_id,files.c.name,files.c.media_type,files.c.size_bytes,files.c.created_at]
+    query=select(*fields).where(files.c.profile==principal.profile,files.c.deployment_id==principal.deployment_id,files.c.parent_type==parent_type,files.c.parent_id==parent_id).order_by(files.c.created_at.desc()).limit(100)
+    return [dict(row) for row in db.execute(query).mappings()]
+
+
 @router.get("/files/{id}")
 def download_file(id: str, request: Request, db=Depends(get_db), principal=Depends(get_principal)):
     file_id = _uuid(id)

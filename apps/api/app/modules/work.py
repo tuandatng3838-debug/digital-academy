@@ -36,6 +36,20 @@ events = Table(
     Column("start_at", String(40), nullable=False), Column("end_at", String(40)),
     Index("ix_work_calendar_owner", "owner_id"),
 )
+calendar_event_groups = Table(
+    "calendar_event_groups", metadata,
+    Column("event_id", Id, ForeignKey("calendar_events.id", ondelete="CASCADE"), primary_key=True),
+    Column("group_id", Id, ForeignKey("groups.id"), nullable=False),
+    Index("ix_work_calendar_group", "group_id"),
+)
+reminders = Table(
+    "work_reminders", metadata, Column("id", Id, primary_key=True),
+    Column("owner_id", Id, ForeignKey("users.id"), nullable=False),
+    Column("title", String(160), nullable=False),
+    Column("remind_at", String(40), nullable=False),
+    Column("source_type", String(32)), Column("source_id", Id),
+    Index("ix_work_reminders_owner", "owner_id", "remind_at"),
+)
 announcements = Table(
     "announcements", metadata, Column("id", Id, primary_key=True),
     Column("group_id", Id, ForeignKey("groups.id"), nullable=False),
@@ -92,6 +106,7 @@ class TaskEdit(WriteBody):
 
 
 class EventCreate(WriteBody):
+    group_id: str | None = Field(default=None, min_length=1, max_length=64)
     title: str = Field(min_length=1, max_length=160)
     start_at: str
     end_at: str | None = None
@@ -106,6 +121,24 @@ class EventCreate(WriteBody):
     def chronology(self):
         if self.end_at is not None and _datetime(self.end_at) <= _datetime(self.start_at):
             raise ValueError("The end must follow the start.")
+        return self
+
+
+class ReminderCreate(WriteBody):
+    title: str = Field(min_length=1, max_length=160)
+    remind_at: str
+    source_type: Literal["calendar_event", "task", "assignment"] | None = None
+    source_id: str | None = Field(default=None, min_length=1, max_length=64)
+
+    @field_validator("remind_at")
+    @classmethod
+    def utc(cls, value):
+        return _z(value)
+
+    @model_validator(mode="after")
+    def source_pair(self):
+        if (self.source_type is None) != (self.source_id is None):
+            raise ValueError("A source requires both its type and ID.")
         return self
 
 
@@ -245,10 +278,7 @@ def post_announcement(body: AnnouncementCreate, db: Db, principal: Actor):
         "title": body.title, "body": body.body, "created_at": _z(utcnow()),
     }
     db.execute(insert(announcements).values(**row))
-    recipients = db.scalars(select(users.c.id).join(memberships, memberships.c.user_id == users.c.id).where(
-        memberships.c.group_id == row["group_id"], users.c.id != principal.user_id, users.c.active.is_(True),
-    )).all()
-    for recipient in recipients:
+    for recipient in _group_recipients(db, row["group_id"], principal.user_id):
         notify(db, recipient, "announcement.published", "announcement", row["id"])
     return {**row, "acknowledged_at": None}
 
@@ -282,13 +312,28 @@ def _assignment_query(principal):
     return select(table).where(course.exists())
 
 
+def _calendar_select(principal):
+    group_id = calendar_event_groups.c.group_id
+    scoped_group = select(groups.c.id).where(
+        groups.c.id == group_id, groups.c.kind == _group_kind(principal),
+        _member(groups.c.id, principal.user_id),
+    ).exists()
+    return select(events, group_id).outerjoin(
+        calendar_event_groups, calendar_event_groups.c.event_id == events.c.id,
+    ).where(or_(
+        and_(group_id.is_(None), events.c.owner_id == principal.user_id),
+        scoped_group,
+    ))
+
+
+def _calendar_data(row):
+    item = {key: row[key] for key in ("id", "title", "start_at", "end_at", "description", "group_id")}
+    return {**item, "kind": "personal" if item["group_id"] is None else "group"}
+
+
 def _calendar_candidates(db, principal):
-    personal = select(events).where(events.c.owner_id == principal.user_id)
-    for row in db.execute(personal).mappings():
-        yield {
-            "id": row["id"], "title": row["title"], "start_at": row["start_at"],
-            "end_at": row["end_at"], "description": row["description"], "kind": "personal",
-        }
+    for row in db.execute(_calendar_select(principal)).mappings():
+        yield _calendar_data(row)
     task_query = select(tasks).where(_task_scope(principal), tasks.c.due_at.is_not(None))
     for row in db.execute(task_query).mappings():
         yield _deadline(row, "task")
@@ -308,6 +353,7 @@ def _deadline(row, source):
         "id": row["id"], "source_id": row["id"], "kind": source + "_deadline",
         "title": row["title"], "start_at": _z(row["due_at"]), "end_at": None,
         "description": row.get("description") or "",
+        "group_id": row.get("group_id") if source == "task" else row["course_id"],
     }
 
 
@@ -338,11 +384,31 @@ def list_calendar(
 
 @router.post("/calendar", status_code=201)
 def post_calendar(body: EventCreate, db: Db, principal: Actor):
-    row = {"id": new_id(), **body.model_dump(), "kind": "personal"}
-    db.execute(insert(events).values(
-        owner_id=principal.user_id, id=row["id"], **body.model_dump(),
-    ))
-    return row
+    if body.group_id is not None:
+        owner_id = db.scalar(select(groups.c.owner_id).where(
+            groups.c.id == body.group_id, groups.c.kind == _group_kind(principal),
+            _member(groups.c.id, principal.user_id),
+        ))
+        if owner_id is None:
+            raise HTTPException(404, "Calendar group not found.")
+        expected_role = "staff" if principal.profile == "office" else "teacher"
+        if owner_id != principal.user_id or principal.role != expected_role:
+            raise HTTPException(403, "Only the group owner can share a calendar event.")
+    row = {"id": new_id(), **body.model_dump(exclude={"group_id"})}
+    db.execute(insert(events).values(owner_id=principal.user_id, **row))
+    if body.group_id is not None:
+        db.execute(insert(calendar_event_groups).values(event_id=row["id"], group_id=body.group_id))
+        for recipient in _group_recipients(db, body.group_id, principal.user_id):
+            notify(db, recipient, "calendar.event_created", "calendar_event", row["id"])
+    return _calendar_data({**row, "group_id": body.group_id})
+
+
+def _group_recipients(db, group_id, sender_id):
+    return db.scalars(
+        select(users.c.id).join(memberships, memberships.c.user_id == users.c.id).where(
+            memberships.c.group_id == group_id, users.c.id != sender_id, users.c.active.is_(True),
+        )
+    ).all()
 
 
 def notify(db, recipient_id, kind, source_type, source_id):
@@ -363,6 +429,8 @@ def _source_visible(db, principal, row, callback):
         return db.scalar(select(announcements.c.id).where(
             announcements.c.id == item_id, _ann_scope(principal),
         )) is not None
+    if kind == "calendar_event":
+        return db.scalar(_calendar_select(principal).where(events.c.id == item_id)) is not None
     if kind == "assignment":
         query = _assignment_query(principal)
         return query is not None and db.scalar(query.where(metadata.tables["lms_assignments"].c.id == item_id)) is not None
@@ -399,6 +467,36 @@ def read_notification(id: str, request: Request, db: Db, principal: Actor):
     return {key: value for key, value in result.items() if key != "recipient_id"}
 
 
+def _reminder_data(row, now):
+    return {key: row[key] for key in ("id", "title", "remind_at", "source_type", "source_id")} | {
+        "due": _datetime(row["remind_at"]) <= now,
+    }
+
+
+def _visible_reminders(db, principal, now):
+    query = select(reminders).where(reminders.c.owner_id == principal.user_id)
+    for row in db.execute(query).mappings():
+        if row["source_type"] is None or _source_visible(db, principal, row, None):
+            yield _reminder_data(row, now)
+
+
+@router.get("/reminders")
+def list_reminders(db: Db, principal: Actor, limit: Limit = 100):
+    return nsmallest(
+        limit, _visible_reminders(db, principal, _datetime(utcnow())),
+        key=lambda item: (_datetime(item["remind_at"]), item["id"]),
+    )
+
+
+@router.post("/reminders", status_code=201)
+def post_reminder(body: ReminderCreate, db: Db, principal: Actor):
+    row = {"id": new_id(), **body.model_dump()}
+    if body.source_type is not None and not _source_visible(db, principal, row, None):
+        raise HTTPException(404, "Reminder source not found.")
+    db.execute(insert(reminders).values(owner_id=principal.user_id, **row))
+    return _reminder_data(row, _datetime(utcnow()))
+
+
 @router.get("/dashboard")
 def dashboard(request: Request, db: Db, principal: Actor):
     task_scope = _task_scope(principal)
@@ -406,13 +504,18 @@ def dashboard(request: Request, db: Db, principal: Actor):
     now = _datetime(utcnow())
     upcoming = (
         item for item in _calendar_candidates(db, principal)
-        if item["kind"] != "personal" and _datetime(item["start_at"]) >= now
+        if item["kind"] in {"task_deadline", "assignment_deadline"} and _datetime(item["start_at"]) >= now
     )
     return {
         "tasks": db.scalar(select(func.count()).select_from(tasks).where(task_scope)),
         "open_tasks": db.scalar(select(func.count()).select_from(tasks).where(task_scope, tasks.c.status != "done")),
-        "events": db.scalar(select(func.count()).select_from(events).where(events.c.owner_id == principal.user_id)),
+        "events": db.scalar(select(func.count()).select_from(_calendar_select(principal).subquery())),
         "announcements": db.scalar(select(func.count()).select_from(announcements).where(_ann_scope(principal))),
         "unread_notifications": sum(1 for _ in _visible_notifications(db, principal, callback, unread=True)),
         "deadlines": nsmallest(20, upcoming, key=_calendar_key),
+        "upcoming_reminders": nsmallest(
+            20,
+            (item for item in _visible_reminders(db, principal, now) if not item["due"]),
+            key=lambda item: (_datetime(item["remind_at"]), item["id"]),
+        ),
     }

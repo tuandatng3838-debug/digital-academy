@@ -1,10 +1,12 @@
 """Recovery LMS: course-scoped materials, assignments and submissions."""
 
+import re
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import Column, String, Table, Text, UniqueConstraint, select
 
-from app.core import metadata, get_db, get_principal, new_id, groups, memberships
+from app.core import metadata, get_db, get_principal, new_id, groups, memberships, users
 
 router = APIRouter(prefix="/api")
 
@@ -50,6 +52,14 @@ class AssignmentIn(Body):
     title: str = Field(min_length=1, max_length=160)
     description: str = Field(default="", max_length=10000)
     due_at: str | None = None
+
+    @field_validator("due_at")
+    @classmethod
+    def utc_deadline(cls, value):
+        if value is None: return None
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z", value): raise ValueError("UTC ISO deadline required")
+        datetime.fromisoformat(value[:-1] + "+00:00")
+        return value
 
 
 class SubmissionIn(Body):
@@ -133,6 +143,9 @@ def create_assignment(course_id: str, body: AssignmentIn, db=Depends(get_db),
     data = {"id": new_id(), "course_id": course_id, "author_id": principal.user_id,
             "title": body.title, "description": body.description, "due_at": body.due_at}
     db.execute(assignments.insert().values(**data))
+    from app.modules.work import notify
+    recipients = db.execute(select(users.c.id).join(memberships, memberships.c.user_id == users.c.id).where(memberships.c.group_id == course_id, users.c.active.is_(True), users.c.role == "student")).scalars().all()
+    for uid in recipients: notify(db, uid, "assignment.published", "assignment", data["id"])
     return data
 
 
@@ -179,4 +192,6 @@ def feedback(submission_id: str, body: FeedbackIn, db=Depends(get_db),
     db.execute(submissions.update().where(
         submissions.c.id == submission_id
     ).values(feedback=body.feedback, grade=body.grade))
+    from app.modules.work import notify
+    notify(db, row["author_id"], "submission.feedback", "assignment", item["id"])
     return {**dict(row), "feedback": body.feedback, "grade": body.grade}

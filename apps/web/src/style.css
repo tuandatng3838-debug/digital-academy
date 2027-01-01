@@ -56,3 +56,19 @@ small { color: #6a7b75; }
   .inline { align-items: stretch; flex-direction: column; }
   .card { padding: .9rem; }
 }
+.member-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem 1rem;
+  min-width: 0;
+  border: 1px solid #dfe6e2;
+  border-radius: 9px;
+  padding: .8rem;
+}
+.member-option {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  font-weight: 500;
+}
+.member-option input { width: auto; }
