@@ -13,3 +13,6 @@ Owner instruction 2027-01-01 09:32 ICT: feature-first prototype; do only essenti
 | DA-013/042 | Physical LAN separation/TLS deployment and real cloud AI provider | HOLD: environment/approval incomplete | Separate hosts and authorized synthetic-data provider verification |
 
 Retain existing tests if recovered. Required now: build/smoke; core Office and LMS workflows; login, authorization, deployment identity, resource/file access, explicit AI draft-confirm safety; deny unsupported provider and cross-profile access. Never report deferred tests as passing.
+
+## Follow-up after prototype approval
+On 2027-01-01 the owner approved the demo and continued remaining P0 work. Refer to the current ticket ledger for superseding completion evidence; unresolved physical deployment, live cloud/push, database recovery and production checks are not PASS.

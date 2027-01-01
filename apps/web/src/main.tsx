@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
+import {registerStaticServiceWorker,usePwaInstall,useLocalNotifications} from "./pwa";
+void registerStaticServiceWorker();
 
 type Runtime = { profile: "office" | "lms"; deployment_id: string; ai_mode?: string };
 type User = { id: string; username: string; display_name: string; role: string };
@@ -31,6 +33,7 @@ const stamp = (x: unknown) => {
 const json = (x: unknown) => JSON.stringify(x);
 
 function App() {
+  const pwa=usePwaInstall();const notices=useLocalNotifications();const [deviceAlerts,setDeviceAlerts]=useState(false);
   const [runtime, setRuntime] = useState<Runtime | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [error, setError] = useState("");
@@ -49,9 +52,15 @@ function App() {
     get<Session>("/auth/me").then(setSession).catch(() => setSession(null));
   }, [runtime]);
 
+  useEffect(()=>{
+    if(!session||!deviceAlerts||notices.permission!=="granted")return;
+    let last:Set<string>|null=null,active=true;
+    const check=async()=>{try{const all=await get<Row[]>("/notifications");if(!active)return;const unread=new Set(all.filter(x=>!x.read_at).map(x=>text(x.id)));if(last&&[...unread].some(x=>!last!.has(x))){void navigator.serviceWorker.ready.then(reg=>reg.showNotification("Digital Academy",{body:"Bạn có thông báo mới. Mở ứng dụng để xem.",icon:"/icon.svg"})).catch(()=>{});}last=unread;}catch{}};
+    void check();const timer=window.setInterval(()=>void check(),15000);return()=>{active=false;window.clearInterval(timer);};
+  },[session?.user.id,deviceAlerts,notices.permission]);
   async function logout() {
     if (session) await post("/auth/logout", {}, session.csrf_token).catch(() => {});
-    setSession(null); setPage("home");setCopilotInput("");setCopilotSource("");
+    setSession(null); setPage("home");setCopilotInput("");setCopilotSource("");setDeviceAlerts(false);
   }
 
   if (error && !runtime) return <main className="center"><section className="card"><h1>Digital Academy</h1><p role="alert">{error}</p></section></main>;
@@ -73,7 +82,7 @@ function App() {
     <header className="top">
       <a className="brand" href="#" onClick={e => { e.preventDefault(); setPage("home"); }}>DA <span>Digital Academy</span></a>
       <span className="profile">{office ? "Office" : "LMS"} · {session.user.display_name}</span>
-      <button className="quiet" onClick={() => void logout()}>Đăng xuất</button>
+      {pwa.canInstall&&<button className="quiet" onClick={()=>void pwa.install()}>Cài ứng dụng</button>}{notices.supported&&notices.permission!=="denied"&&<button className="quiet" onClick={async()=>{if(deviceAlerts){setDeviceAlerts(false);return;}const granted=notices.permission==="granted"||await notices.enable()==="granted";setDeviceAlerts(granted);}}>{deviceAlerts?"Tắt thông báo thiết bị":"Bật thông báo thiết bị"}</button>}<button className="quiet" onClick={() => void logout()}>Đăng xuất</button>
     </header>
     <div className="layout">
       <nav aria-label="Điều hướng">{nav.map(([id, label]) =>
@@ -97,18 +106,18 @@ function Login({ onLogin }: { onLogin: (s: Session) => void }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false);const [activation,setActivation]=useState(false),[code,setCode]=useState(""),[result,setResult]=useState("");
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError("");
-    try { onLogin(await post<Session>("/auth/login", { username, password }, "")); }
+    try { if(activation){await post("/auth/activate",{code,password},"");setCode("");setPassword("");setActivation(false);setResult("Kích hoạt thành công. Hãy đăng nhập bằng tài khoản đã cấp.");}else onLogin(await post<Session>("/auth/login", { username, password }, "")); }
     catch (x) { setError(x instanceof Error ? x.message : "Đăng nhập thất bại."); }
     finally { setBusy(false); }
   }
   return <main className="center"><form className="card login" onSubmit={submit}>
-    <p className="eyebrow">DIGITAL ACADEMY</p><h1>Đăng nhập</h1>
-    <label>Tài khoản<input autoComplete="username" required value={username} onChange={e => setUsername(e.target.value)} /></label>
-    <label>Mật khẩu<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label>
-    {error && <p role="alert">{error}</p>}<button disabled={busy}>{busy ? "Đang đăng nhập…" : "Đăng nhập"}</button>
+    <p className="eyebrow">DIGITAL ACADEMY</p><h1>{activation?"Kích hoạt tài khoản":"Đăng nhập"}</h1>
+    {activation?<label>Mã kích hoạt<input type="password" autoComplete="one-time-code" minLength={43} maxLength={43} required value={code} onChange={e=>setCode(e.target.value)}/></label>:<label>Tài khoản<input autoComplete="username" required value={username} onChange={e => setUsername(e.target.value)} /></label>}
+    <label>{activation?"Mật khẩu mới":"Mật khẩu"}<input type="password" autoComplete={activation?"new-password":"current-password"} minLength={activation?10:1} required value={password} onChange={e => setPassword(e.target.value)} /></label>
+    {result&&<Notice>{result}</Notice>}{error && <p role="alert">{error}</p>}<button disabled={busy}>{busy?"Đang xử lý…":activation?"Kích hoạt":"Đăng nhập"}</button><button type="button" className="quiet" onClick={()=>{setActivation(x=>!x);setCode("");setPassword("");setError("");setResult("");}}>{activation?"Về đăng nhập":"Nhập mã kích hoạt"}</button>
   </form></main>;
 }
 
@@ -212,23 +221,29 @@ function Chat({ csrf, userId, onCopilot }: { csrf: string; userId: string; onCop
   const [notice, setNotice] = useState("");
   const [errorText, setErrorText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [live,setLive]=useState(false);
 
   useEffect(() => {
-    if (!id) { setMessages([]); return; }
+    if (!id) { setMessages([]);setLive(false); return; }
     const c = new AbortController();
     setMessages(null);
     const load = () => fetch(`/api/conversations/${encodeURIComponent(id)}/messages`, {
       credentials: "same-origin", signal: c.signal
     }).then(async r => {
       const result = await r.json();
-      if (!r.ok) throw new Error(result.detail || "Không tải được tin nhắn.");
+      if (!r.ok) {if([401,403,404].includes(r.status))setMessages([]);throw new Error(result.detail || "Không tải được tin nhắn.");}
       if (!c.signal.aborted) setMessages(arr<Row>(result));
     });
     void load().catch(e => { if (!c.signal.aborted) setErrorText(e.message); });
-    const timer = window.setInterval(() => {
-      void load().catch(e => { if (!c.signal.aborted) setErrorText(e.message); });
-    }, 4000);
-    return () => { c.abort(); window.clearInterval(timer); };
+    const refresh=()=>void load().catch(e=>{if(!c.signal.aborted)setErrorText(e.message);});
+    const scheme=location.protocol==='https:'?'wss:':'ws:';
+    const socket=new WebSocket(`${scheme}//${location.host}/api/conversations/${encodeURIComponent(id)}/ws`);
+    socket.onopen=()=>{if(!c.signal.aborted){setLive(true);refresh();}};
+    socket.onmessage=event=>{try{if(JSON.parse(event.data).type==='conversation.changed')refresh();}catch{}};
+    socket.onclose=event=>{if(!c.signal.aborted){setLive(false);if(event.code===1008)setMessages([]);}};
+    socket.onerror=()=>{if(!c.signal.aborted)setLive(false);};
+    const timer=window.setInterval(refresh,4000);
+    return () => { c.abort();window.clearInterval(timer);socket.close();setLive(false); };
   }, [id, tick]);
 
   async function create(e: React.FormEvent) {
@@ -292,6 +307,7 @@ function Chat({ csrf, userId, onCopilot }: { csrf: string; userId: string; onCop
             <option key={text(c.id)} value={text(c.id)}>{text(c.title)}</option>)}
         </select>
       </label>}
+    {id&&<small>{live?"Cập nhật trực tiếp":"Cập nhật định kỳ"}</small>}
     {id && (messages === null ? <Notice>Đang tải tin nhắn…</Notice> :
       <div className="stack">{messages.map(m =>
         <article className="card" key={text(m.id)}>
@@ -514,6 +530,16 @@ function ParentFiles({csrf,kind,id,canUpload}:{csrf:string;kind:"conversation"|"
     </form>}
   </section>;
 }
+function AdminAccounts({csrf}:{csrf:string}) {
+ const [tick,bump]=useState(0),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[issued,setIssued]=useState<Row|null>(null);
+ const {data,error}=useLoad<Row[]>("/directory/admin/users",tick);
+ async function update(actor:Row,active:boolean){setBusy(true);setNotice("");setIssued(null);try{await patch(`/directory/users/${text(actor.id)}`,{active},csrf);bump(x=>x+1);setNotice("Đã cập nhật trạng thái.");}catch(x){setNotice(x instanceof Error?x.message:"Lỗi cập nhật");}finally{setBusy(false);}}
+ async function activate(actor:Row){if(!window.confirm(`Tạo mã kích hoạt mới cho ${text(actor.display_name)}? Phiên cũ và mật khẩu cũ sẽ bị thu hồi.`))return;setBusy(true);setNotice("");setIssued(null);try{const result=await post<Row>(`/directory/users/${text(actor.id)}/enrollment`,{},csrf);setIssued(result);setNotice("Mã chỉ hiện một lần. Chuyển riêng cho người được cấp và không đăng vào nhóm.");}catch(x){setNotice(x instanceof Error?x.message:"Không cấp được mã");}finally{setBusy(false);}}
+ return <section className="card stack"><h2>Quản lý tài khoản</h2>{error&&<Notice>{error}</Notice>}{notice&&<Notice>{notice}</Notice>}{issued&&<section className="card"><p>Mã kích hoạt (hết hạn {stamp(issued.expires_at)})</p><code style={{overflowWrap:"anywhere"}}>{text(issued.code)}</code><button onClick={()=>setIssued(null)}>Đã ghi nhận / Ẩn mã</button></section>}
+ {(data??[]).map(a=><article className="card" key={text(a.id)}><strong>{text(a.display_name)}</strong><p>{text(a.username)} · {text(a.role)} · {a.active?"Đang hoạt động":"Đã khóa"}</p>{a.role!=="admin"&&<div className="inline"><button disabled={busy} onClick={()=>void update(a,!a.active)}>{a.active?"Khóa tài khoản":"Mở khóa"}</button>{Boolean(a.active)&&<button disabled={busy} onClick={()=>void activate(a)}>Cấp mã kích hoạt / đặt lại</button>}</div>}</article>)}
+ </section>;
+}
+
 function Directory({csrf,role}:{csrf:string;role:string}) {
   const [q,setQ]=useState(""),[tick,bump]=useState(0),[message,setMessage]=useState(""),[preview,setPreview]=useState<Row|null>(null),[busy,setBusy]=useState(false);
   const {data:rows,error}=useLoad<Row[]>(`/directory/users?q=${encodeURIComponent(q.slice(0,80))}`,tick);
@@ -525,7 +551,7 @@ function Directory({csrf,role}:{csrf:string;role:string}) {
     <h2>Đơn vị / Lớp học</h2>{(groups??[]).map(g=><article className="card" key={text(g.id)}>{text(g.name)}{role==="admin"&&<small> · ID {text(g.id)}</small>}</article>)}
     {role==="admin"&&<section className="card"><h2>Nhập tài khoản từ Excel</h2><p>Cột: username, display_name, role, group_ids. Không nhập mật khẩu.</p><form className="inline" onSubmit={inspect}><label>Tệp .xlsx<input type="file" name="file" accept=".xlsx" required disabled={busy}/></label><button disabled={busy}>Xem trước</button></form>
       {preview&&<><h3>Bản xem trước</h3><p>{arr<Row>(preview.rows).length} dòng hợp lệ, {arr<Row>(preview.issues).length} lỗi</p>{arr<Row>(preview.rows).map((r,i)=><p key={i}>{text(r.username)} · {text(r.display_name)} · {text(r.role)}</p>)}{arr<Row>(preview.issues).map((r,i)=><p key={i}>Dòng {String(r.row)}: {text(r.code)}</p>)}<button disabled={busy||!preview.can_confirm} onClick={()=>void confirmImport()}>Xác nhận nhập</button></>}
-      {message&&<Notice>{message}</Notice>}</section>}
+      {message&&<Notice>{message}</Notice>}</section>}{role==="admin"&&<AdminAccounts csrf={csrf}/>}
   </>;
 }
 

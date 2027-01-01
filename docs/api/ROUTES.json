@@ -1,0 +1,345 @@
+[
+  {
+    "path": "/api/announcements",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/announcements",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/announcements/{id}/ack",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/assignments/{assignment_id}/submissions",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/assignments/{assignment_id}/submissions",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/auth/activate",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "public minimal or origin-checked enrollment/login"
+  },
+  {
+    "path": "/api/auth/login",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "public minimal or origin-checked enrollment/login"
+  },
+  {
+    "path": "/api/auth/logout",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/auth/me",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/calendar",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/calendar",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/conversations",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/conversations",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/conversations/{id}/messages",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/conversations/{id}/messages",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/conversations/{id}/ws",
+    "methods": [
+      "WEBSOCKET"
+    ],
+    "authorization": "origin + cookie session + membership; live revocation checks"
+  },
+  {
+    "path": "/api/copilot/draft",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/copilot/drafts",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/copilot/drafts/{draft_id}",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/copilot/drafts/{draft_id}",
+    "methods": [
+      "PATCH"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/copilot/drafts/{draft_id}/cancel",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/copilot/drafts/{draft_id}/confirm",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/courses",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/courses/{course_id}/assignments",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/courses/{course_id}/assignments",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/courses/{course_id}/materials",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/courses/{course_id}/materials",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/dashboard",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/directory/admin/users",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/directory/groups",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/directory/users",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/directory/users/import/confirm",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/directory/users/import/preview",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/directory/users/{user_id}",
+    "methods": [
+      "PATCH"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/directory/users/{user_id}/enrollment",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/files",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/files",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/files/{id}",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/health",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "public minimal or origin-checked enrollment/login"
+  },
+  {
+    "path": "/api/notifications",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/notifications/{id}/read",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/ready",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "public minimal or origin-checked enrollment/login"
+  },
+  {
+    "path": "/api/reminders",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/reminders",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/runtime",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "public minimal or origin-checked enrollment/login"
+  },
+  {
+    "path": "/api/submissions/{submission_id}/feedback",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/tasks",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/tasks",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/tasks/{id}",
+    "methods": [
+      "PATCH"
+    ],
+    "authorization": "session and CSRF on writes"
+  }
+]

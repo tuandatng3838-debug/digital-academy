@@ -23,12 +23,14 @@ def login(body:Login,request:Request,response:Response,db:Connection=Depends(get
     now=time.monotonic()
     with request.app.state.login_lock:
         limiter=request.app.state.login_attempts
-        if len(limiter)>4096: raise HTTPException(429,'Try later')
+        for old,q in list(limiter.items()):
+            if not q or q[-1]<now-60: del limiter[old]
+        if len(limiter)>=4096 and k not in limiter: raise HTTPException(429,'Try later')
         q=limiter[k]
         while q and q[0]<now-60:q.popleft()
         if len(q)>=8: raise HTTPException(429,'Try later',headers={'Retry-After':'60'})
         q.append(now)
-    row=db.execute(select(users).where(users.c.username==uname)).mappings().first()
+    row=db.execute(select(users).where(users.c.username==uname).with_for_update()).mappings().first()
     digest=row['password_hash'] if row and row['password_hash'] else dummy_hash
     try: ok=ph.verify(digest,body.password)
     except (VerificationError,InvalidHashError): ok=False

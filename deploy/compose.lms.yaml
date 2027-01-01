@@ -1,0 +1,55 @@
+name: academy-lms
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    environment:
+      ACADEMY_PROFILE: lms
+      ACADEMY_DEPLOYMENT_ID: ${ACADEMY_DEPLOYMENT_ID:?choose unique deployment ID}
+      ACADEMY_DATABASE_URL_FILE: /run/secrets/db_url
+      ACADEMY_STORAGE_ROOT: /var/lib/academy/files
+      ACADEMY_ORIGIN: ${ACADEMY_ORIGIN:?set approved HTTPS origin}
+      ACADEMY_AI_MODE: disabled
+      ACADEMY_DEMO: '0'
+    secrets: [db_url]
+    volumes: [files:/var/lib/academy]
+    ports: ['127.0.0.1:18082:8080']
+    networks: [isolated]
+    depends_on:
+      db:
+        condition: service_healthy
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    healthcheck:
+      test: [CMD, python, -c, "import os,urllib.request;u=os.environ['ACADEMY_ORIGIN'].split('://',1)[1];urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8080/api/ready',headers={'Host':u}),timeout=3).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: academy
+      POSTGRES_USER: academy
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
+    secrets: [pg_password]
+    volumes: [database:/var/lib/postgresql/data]
+    networks: [isolated]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U academy -d academy']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+networks:
+  isolated:
+    internal: true
+volumes:
+  database:
+  files:
+secrets:
+  db_url:
+    file: ${ACADEMY_DB_URL_FILE:?owner-provided URL secret file}
+  pg_password:
+    file: ${ACADEMY_PG_PASSWORD_FILE:?owner-provided PostgreSQL password file}

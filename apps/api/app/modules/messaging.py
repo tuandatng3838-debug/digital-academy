@@ -1,10 +1,15 @@
+import asyncio
 from collections import defaultdict
+from threading import BoundedSemaphore
+from urllib.parse import urlsplit
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import Column, ForeignKey, Index, String, Table, Text, and_, func, or_, select
 from sqlalchemy.engine import Connection
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.concurrency import run_in_threadpool
 
 from app.core import (
     Principal,
@@ -43,6 +48,9 @@ messages = Table(
 )
 
 _ROLES = {"office": ("admin", "staff"), "lms": ("admin", "teacher", "student")}
+_SOCKET_POLL_SECONDS = 0.5
+_SOCKET_SEND_SECONDS = 2
+_SOCKET_CAPACITY = 64
 
 
 class ConversationCreate(BaseModel):
@@ -241,3 +249,85 @@ def send_message(
     }
     db.execute(messages.insert(), dict(message, conversation_id=conversation_id))
     return dict(message, sender_name=sender_name)
+
+
+def _socket_snapshot(request: Request, conversation_id: str) -> tuple[Principal, int] | None:
+    # Each check gets a fresh connection. It observes committed messages only.
+    with request.app.state.engine.connect() as db:
+        try:
+            principal = get_principal(request, db)
+        except HTTPException:
+            return None
+        message_count = (
+            select(func.count()).select_from(messages)
+            .where(messages.c.conversation_id == conversations.c.id)
+            .correlate(conversations)
+            .scalar_subquery()
+        )
+        count = db.scalar(
+            select(message_count).select_from(conversations)
+            .where(conversations.c.id == conversation_id, _conversation_access(principal))
+        )
+        return (principal, count) if count is not None else None
+
+
+@router.websocket("/conversations/{id}/ws")
+async def conversation_socket(websocket: WebSocket, id: UUID) -> None:
+    config = websocket.app.state.config
+    hosts = websocket.headers.getlist("host")
+    if (
+        len(hosts) != 1
+        or hosts[0].lower() != urlsplit(config.origin).netloc.lower()
+        or websocket.headers.getlist("origin") != [config.origin]
+        or websocket.scope["query_string"]
+        or not websocket.cookies.get(config.cookie_name)
+    ):
+        await websocket.close(code=1008)
+        return
+
+    # The app has one event loop. Initialize its connection budget before awaiting.
+    state = websocket.app.state
+    slots = getattr(state, "conversation_socket_slots", None)
+    if slots is None:
+        slots = state.conversation_socket_slots = BoundedSemaphore(_SOCKET_CAPACITY)
+    if not slots.acquire(blocking=False):
+        await websocket.close(code=1013)
+        return
+
+    # Reuse the HTTP GET session resolver after the upgrade-specific Host and Origin checks.
+    request = Request(dict(websocket.scope, type="http", method="GET"))
+    conversation_id = str(id)
+    try:
+        snapshot = await run_in_threadpool(_socket_snapshot, request, conversation_id)
+        if snapshot is None:
+            await websocket.close(code=1008)
+            return
+        principal, count = snapshot
+        await websocket.accept()
+        while True:
+            try:
+                incoming = await asyncio.wait_for(websocket.receive(), timeout=_SOCKET_POLL_SECONDS)
+            except TimeoutError:
+                incoming = None
+            if incoming is not None:
+                if incoming["type"] != "websocket.disconnect":
+                    await websocket.close(code=1008)
+                return
+
+            snapshot = await run_in_threadpool(_socket_snapshot, request, conversation_id)
+            if snapshot is None or snapshot[0] != principal:
+                await websocket.close(code=1008)
+                return
+            if snapshot[1] != count:
+                count = snapshot[1]
+                await asyncio.wait_for(
+                    websocket.send_json({"type": "conversation.changed"}), timeout=_SOCKET_SEND_SECONDS,
+                )
+    except TimeoutError:
+        await websocket.close(code=1013)
+    except SQLAlchemyError:
+        await websocket.close(code=1011)
+    except (WebSocketDisconnect, OSError):
+        pass
+    finally:
+        slots.release()

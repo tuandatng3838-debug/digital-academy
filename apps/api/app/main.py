@@ -1,28 +1,45 @@
 from collections import defaultdict,deque
 from contextlib import asynccontextmanager
-import importlib, threading
+import importlib, threading, asyncio, logging
 from fastapi import FastAPI,Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse,FileResponse
 from pathlib import Path
-from app.core import Config,build_engine,initialize
+from app.core import Config,build_engine,initialize,identity
+from sqlalchemy import select
 from app.auth import router as auth_router
 from app.seed import seed
 
-MODULES=('directory','lms','messaging','work','files','copilot')
+MODULES=('directory','lms','messaging','work','files','copilot','accounts')
 def create_app(config=None):
     config=config or Config.from_env()
-    loaded=[]
-    for name in MODULES:
-        try: loaded.append(importlib.import_module('app.modules.'+name))
-        except ModuleNotFoundError as e:
-            if e.name!='app.modules.'+name: raise
+    loaded=[importlib.import_module('app.modules.'+name) for name in MODULES]
     @asynccontextmanager
     async def lifespan(app):
         engine=build_engine(config);app.state.engine=engine
+        stop=asyncio.Event(); job=None
         try:
-            initialize(engine,config);seed(engine,config);yield
-        finally: engine.dispose()
+            initialize(engine,config);seed(engine,config)
+            from app.modules.work import deliver_due_reminders
+            async def tick():
+                try:
+                    await asyncio.to_thread(deliver_due_reminders,engine);app.state.scheduler_ok=True
+                except Exception:
+                    app.state.scheduler_ok=False
+                    logging.getLogger("academy").warning("Reminder pass failed; will retry")
+            async def loop():
+                while not stop.is_set():
+                    try: await asyncio.wait_for(stop.wait(),timeout=30)
+                    except TimeoutError: await tick()
+            await tick();job=asyncio.create_task(loop());yield
+        finally:
+            stop.set()
+            if job: await job
+            engine.dispose()
     app=FastAPI(title='Digital Academy',docs_url=None,redoc_url=None,openapi_url=None,lifespan=lifespan)
+    @app.exception_handler(RequestValidationError)
+    async def invalid_input(request:Request,exc:RequestValidationError):
+        return JSONResponse({'detail':'Invalid request'},status_code=422)
     app.state.config=config;app.state.storage_root=config.storage_root
     app.state.login_lock=threading.Lock();app.state.login_attempts=defaultdict(deque)
     @app.middleware('http')
@@ -37,6 +54,16 @@ def create_app(config=None):
     def runtime():return {'profile':config.profile,'deployment_id':config.deployment_id,'ai_mode':config.ai_mode}
     @app.get('/api/health')
     def health():return {'status':'ok','modules':len(loaded),'expected':len(MODULES)}
+    @app.get('/api/ready')
+    def ready():
+        try:
+            with app.state.engine.connect() as db:
+                row=db.execute(select(identity).where(identity.c.key=='instance')).mappings().one()
+                if row['profile']!=config.profile or row['deployment_id']!=config.deployment_id: raise RuntimeError
+            marker=config.storage_root/'.deployment'
+            if marker.is_symlink() or marker.read_text()!=f'{config.profile}\n{config.deployment_id}\n' or len(loaded)!=len(MODULES) or not app.state.scheduler_ok: raise RuntimeError
+        except Exception:return JSONResponse({'status':'not_ready'},status_code=503)
+        return {'status':'ready'}
     app.include_router(auth_router)
     for mod in loaded: app.include_router(mod.router)
     web=(Path(__file__).resolve().parents[2]/'web'/'dist').resolve()

@@ -2,6 +2,7 @@ import os,secrets,subprocess,tempfile,time,socket,urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 root=Path(__file__).resolve().parents[1];exe=os.environ.get('ACADEMY_CHROMIUM_EXECUTABLE')
+python_bin=os.environ.get('ACADEMY_TEST_PYTHON',str(root/'.venv/bin/python'))
 password=secrets.token_urlsafe(20)
 real_ai=os.environ.get('ACADEMY_TEST_LOCAL_AI')=='1'
 def port():
@@ -12,7 +13,7 @@ with tempfile.TemporaryDirectory() as d:
   for profile in ('office','lms'):
    pt=port();url=f'http://127.0.0.1:{pt}';urls[profile]=url
    env={**os.environ,'ACADEMY_PROFILE':profile,'ACADEMY_DEPLOYMENT_ID':'browser-demo-'+profile,'ACADEMY_DEMO':'1','ACADEMY_DATABASE_URL':'sqlite:///'+str(base/(profile+'.db')),'ACADEMY_STORAGE_ROOT':str(base/(profile+'-files')),'ACADEMY_ORIGIN':url,'ACADEMY_AI_MODE':('local' if real_ai else 'disabled') if profile=='office' else 'fixture','ACADEMY_DEMO_PASSWORD':password}
-   f=(base/(profile+'.log')).open('w');p=subprocess.Popen([str(root/'.venv/bin/python'),'-m','uvicorn','app.main:create_app','--factory','--host','127.0.0.1','--port',str(pt)],cwd=root/'apps/api',env=env,stdout=f,stderr=f);processes.append((p,f))
+   f=(base/(profile+'.log')).open('w');p=subprocess.Popen([python_bin,'-m','uvicorn','app.main:create_app','--factory','--host','127.0.0.1','--port',str(pt)],cwd=root/'apps/api',env=env,stdout=f,stderr=f);processes.append((p,f))
    for _ in range(50):
     try:
      with urllib.request.urlopen(url+'/api/health',timeout=1) as r:break
@@ -25,7 +26,10 @@ with tempfile.TemporaryDirectory() as d:
     page.goto(urls[profile]);page.get_by_label('Tài khoản',exact=True).fill(user);page.get_by_label('Mật khẩu',exact=True).fill(password);page.get_by_role('button',name='Đăng nhập',exact=True).click();expect(page.get_by_role('button',name='Trò chuyện',exact=True)).to_be_visible();return ctx,page
    ca,a=login('office','staff1');cb,b=login('office','staff2')
    a.get_by_role('button',name='Trò chuyện',exact=True).click();a.get_by_label('Tên nhóm').fill('Nhóm demo');a.get_by_label('Cán bộ hai',exact=True).check();a.get_by_role('button',name='Tạo nhóm',exact=True).click();expect(a.get_by_text('Đã tạo cuộc trò chuyện.')).to_be_visible();a.get_by_label('Tin nhắn',exact=True).fill('Tin nhắn thử nghiệm');a.get_by_role('button',name='Gửi',exact=True).click();expect(a.get_by_text('Tin nhắn thử nghiệm',exact=True)).to_be_visible()
-   b.get_by_role('button',name='Trò chuyện',exact=True).click();b.get_by_label('Cuộc trò chuyện').select_option(label='Nhóm demo');expect(b.get_by_text('Tin nhắn thử nghiệm',exact=True)).to_be_visible()
+   b.get_by_role('button',name='Trò chuyện',exact=True).click();b.get_by_label('Cuộc trò chuyện').select_option(label='Nhóm demo');expect(b.get_by_text('Tin nhắn thử nghiệm',exact=True)).to_be_visible();expect(b.get_by_text('Cập nhật trực tiếp',exact=True)).to_be_visible();a.get_by_label('Tin nhắn',exact=True).fill('Tin nhắn thứ hai');a.get_by_role('button',name='Gửi',exact=True).click();expect(b.get_by_text('Tin nhắn thứ hai',exact=True)).to_be_visible(timeout=3000)
+   for page in (a,b):
+    page.evaluate('navigator.serviceWorker.ready.then(()=>true)');cached=page.evaluate('async()=>{const keys=await caches.keys();const all=await Promise.all(keys.map(async k=>(await (await caches.open(k)).keys()).map(r=>new URL(r.url).pathname)));return all.flat()}');assert not any(p=="/api" or p.startswith("/api/") for p in cached),cached
+   print('PASS PWA service worker static cache only; real WebSocket change signal')
    a.get_by_role('button',name='Công việc',exact=True).click();a.get_by_label('Tiêu đề',exact=True).fill('Công việc demo');a.get_by_role('button',name='Tạo công việc cá nhân').click();expect(a.get_by_role('heading',name='Công việc demo')).to_be_visible();a.get_by_label('Trạng thái').select_option('done');expect(a.get_by_text('Đã cập nhật trạng thái.')).to_be_visible()
    print('PASS Office actual browser: chat counterpart, create and finish task')
    if real_ai:

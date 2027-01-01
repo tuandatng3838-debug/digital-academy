@@ -1,11 +1,12 @@
 from __future__ import annotations
 import hashlib, hmac, os, secrets, uuid
-from dataclasses import dataclass
+from dataclasses import dataclass,field
 from datetime import datetime, timezone
 from pathlib import Path
 from fastapi import Depends, HTTPException, Request
-from sqlalchemy import Boolean, Column, ForeignKey, MetaData, String, Table, Text, select, create_engine, event
+from sqlalchemy import Boolean, Column, ForeignKey, MetaData, String, Table, Text, select, create_engine, event, inspect
 from sqlalchemy.engine import Connection, make_url
+from app.modules.cloud_ai import CloudPolicy, policy_from_env
 
 metadata = MetaData()
 users = Table('users', metadata, Column('id',String(36),primary_key=True), Column('username',String(120),unique=True,nullable=False), Column('display_name',String(200),nullable=False), Column('role',String(20),nullable=False), Column('active',Boolean,nullable=False,default=True), Column('password_hash',Text,nullable=True))
@@ -30,13 +31,14 @@ class Principal:
 class Config:
     profile: str
     deployment_id: str
-    database_url: str
+    database_url: str = field(repr=False)
     storage_root: Path
     origin: str
     ai_mode: str
     demo: bool
     cookie_secure: bool
     local_ai_url: str
+    cloud_ai: CloudPolicy | None = None
     @classmethod
     def from_env(cls):
         profile=os.environ.get('ACADEMY_PROFILE','')
@@ -45,20 +47,30 @@ class Config:
         if not deployment: raise ValueError('ACADEMY_DEPLOYMENT_ID required')
         demo=os.environ.get('ACADEMY_DEMO')=='1'
         db=os.environ.get('ACADEMY_DATABASE_URL','')
+        db_file=os.environ.get('ACADEMY_DATABASE_URL_FILE','')
+        if db and db_file: raise ValueError('Use one database configuration source')
+        if db_file:
+            try: db=Path(db_file).read_text().strip()
+            except OSError: raise ValueError('Database configuration unavailable') from None
         if not db: raise ValueError('ACADEMY_DATABASE_URL required')
-        if make_url(db).get_backend_name()=='sqlite' and not demo: raise ValueError('SQLite is demo-only')
+        try: kind=make_url(db).get_backend_name()
+        except Exception: raise ValueError('Invalid database configuration') from None
+        if kind=='sqlite' and not demo: raise ValueError('SQLite is demo-only')
         storage=os.environ.get('ACADEMY_STORAGE_ROOT','')
         if not storage: raise ValueError('ACADEMY_STORAGE_ROOT required')
+        from urllib.parse import urlsplit
         origin=os.environ.get('ACADEMY_ORIGIN','').rstrip('/')
-        if not origin.startswith(('http://','https://')) or '/' in origin.split('://',1)[1]: raise ValueError('valid ACADEMY_ORIGIN required')
+        try:
+            parsed_origin=urlsplit(origin); _=parsed_origin.port
+            if parsed_origin.scheme not in {'http','https'} or not parsed_origin.hostname or parsed_origin.path or parsed_origin.query or parsed_origin.fragment or parsed_origin.username or parsed_origin.password or parsed_origin.netloc!=parsed_origin.netloc.strip(): raise ValueError
+        except ValueError: raise ValueError('valid ACADEMY_ORIGIN required') from None
         if not demo and not origin.startswith('https://'): raise ValueError('TLS origin required outside demo')
         ai=os.environ.get('ACADEMY_AI_MODE','disabled')
-        if ai not in {'disabled','local','fixture'} or (ai=='local' and profile!='office') or (ai=='fixture' and not demo): raise ValueError('AI mode/profile not permitted')
+        if ai not in {'disabled','local','fixture','cloud'} or (ai=='local' and profile!='office') or (ai=='fixture' and not demo): raise ValueError('AI mode/profile not permitted')
         local=os.environ.get('ACADEMY_LOCAL_AI_URL','http://127.0.0.1:18749/v1/chat/completions')
-        from urllib.parse import urlsplit
         parsed=urlsplit(local)
-        if parsed.scheme!='http' or parsed.hostname not in {'127.0.0.1','::1'} or parsed.username or parsed.password or parsed.query or parsed.fragment: raise ValueError('Local AI must use explicit loopback HTTP')
-        return cls(profile,deployment,db,Path(storage).resolve(),origin,ai,demo,origin.startswith('https://'),local)
+        if parsed.scheme!='http' or parsed.hostname not in {'127.0.0.1','::1'} or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path!='/v1/chat/completions': raise ValueError('Local AI must use explicit loopback HTTP')
+        return cls(profile,deployment,db,Path(storage).resolve(),origin,ai,demo,origin.startswith('https://'),local,policy_from_env(profile,ai,demo,os.environ))
     @property
     def cookie_name(self): return 'academy_'+self.profile+'_session'
 
@@ -76,19 +88,21 @@ def build_engine(config: Config):
     return create_engine(config.database_url,pool_pre_ping=True)
 
 def initialize(engine, config:Config):
+    root=config.storage_root
+    root.mkdir(parents=True,exist_ok=True)
+    marker=root/'.deployment'
+    expected=f'{config.profile}\n{config.deployment_id}\n'
+    if marker.is_symlink() or (marker.exists() and marker.read_text()!=expected): raise RuntimeError('Storage deployment identity mismatch')
+    if not marker.exists() and any(root.iterdir()): raise RuntimeError('Unbound storage directory not empty')
     with engine.begin() as db:
+        tables=inspect(db).get_table_names()
+        if tables and identity.name not in tables: raise RuntimeError('Unbound database not empty')
         identity.create(db,checkfirst=True)
         row=db.execute(select(identity).where(identity.c.key=='instance')).mappings().first()
         if row and (row['profile']!=config.profile or row['deployment_id']!=config.deployment_id): raise RuntimeError('Database deployment identity mismatch')
         if not row: db.execute(identity.insert().values(key='instance',profile=config.profile,deployment_id=config.deployment_id))
         metadata.create_all(db)
-    root=config.storage_root
-    root.mkdir(parents=True,exist_ok=True)
-    marker=root/'.deployment'
-    expected=f'{config.profile}\n{config.deployment_id}\n'
-    if marker.exists() and marker.read_text()!=expected: raise RuntimeError('Storage deployment identity mismatch')
     if not marker.exists():
-        if any(root.iterdir()): raise RuntimeError('Unbound storage directory not empty')
         with marker.open('x') as f: f.write(expected)
 
 def get_db(request: Request):

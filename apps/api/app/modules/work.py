@@ -1,5 +1,5 @@
 """Recovery tasks, calendar, announcements and foreground notifications."""
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from heapq import nsmallest
 from typing import Annotated, Literal
 
@@ -10,9 +10,11 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlalchemy.engine import Connection
+from sqlalchemy.engine import Connection, Engine
 
-from app.core import Principal, get_db, get_principal, groups, memberships, metadata, new_id, users, utcnow
+from app.core import (
+    Principal, get_db, get_principal, groups, identity, memberships, metadata, new_id, users, utcnow,
+)
 
 router = APIRouter(prefix="/api")
 Db = Annotated[Connection, Depends(get_db)]
@@ -49,6 +51,11 @@ reminders = Table(
     Column("remind_at", String(40), nullable=False),
     Column("source_type", String(32)), Column("source_id", Id),
     Index("ix_work_reminders_owner", "owner_id", "remind_at"),
+)
+reminder_deliveries = Table(
+    "work_reminder_deliveries", metadata,
+    Column("reminder_id", Id, ForeignKey("work_reminders.id", ondelete="CASCADE"), primary_key=True),
+    Column("delivered_at", String(40), nullable=False),
 )
 announcements = Table(
     "announcements", metadata, Column("id", Id, primary_key=True),
@@ -437,14 +444,27 @@ def _source_visible(db, principal, row, callback):
     return callback is not None and callback(db, principal, kind, item_id)
 
 
+def _notification_data(db, principal, row, callback):
+    result = {key: value for key, value in row.items() if key != "recipient_id"}
+    if row["source_type"] == "reminder":
+        reminder = db.execute(select(reminders).where(
+            reminders.c.id == row["source_id"], reminders.c.owner_id == principal.user_id,
+        )).mappings().one_or_none()
+        if reminder is None or not _can_read_reminder(db, principal, reminder):
+            return None
+        return {**result, "title": reminder["title"]}
+    return result if _source_visible(db, principal, row, callback) else None
+
+
 def _visible_notifications(db, principal, callback, *, unread=False):
     query = select(notifications).where(notifications.c.recipient_id == principal.user_id)
     if unread:
         query = query.where(notifications.c.read_at.is_(None))
     rows = db.execute(query.order_by(notifications.c.created_at.desc(), notifications.c.id)).mappings()
     for row in rows:
-        if _source_visible(db, principal, row, callback):
-            yield {key: value for key, value in row.items() if key != "recipient_id"}
+        item = _notification_data(db, principal, row, callback)
+        if item is not None:
+            yield item
 
 
 @router.get("/notifications")
@@ -460,11 +480,14 @@ def read_notification(id: str, request: Request, db: Db, principal: Actor):
     condition = and_(notifications.c.id == id, notifications.c.recipient_id == principal.user_id)
     row = db.execute(select(notifications).where(condition)).mappings().one_or_none()
     callback = getattr(request.app.state, "work_source_visible", None)
-    if row is None or not _source_visible(db, principal, row, callback):
+    result = _notification_data(db, principal, row, callback) if row is not None else None
+    if result is None:
         raise HTTPException(404, "Notification not found.")
-    db.execute(update(notifications).where(condition, notifications.c.read_at.is_(None)).values(read_at=_z(utcnow())))
-    result = db.execute(select(notifications).where(condition)).mappings().one()
-    return {key: value for key, value in result.items() if key != "recipient_id"}
+    db.execute(update(notifications).where(
+        condition, notifications.c.read_at.is_(None),
+    ).values(read_at=_z(utcnow())))
+    result["read_at"] = db.scalar(select(notifications.c.read_at).where(condition))
+    return result
 
 
 def _reminder_data(row, now):
@@ -473,10 +496,14 @@ def _reminder_data(row, now):
     }
 
 
+def _can_read_reminder(db, principal, row):
+    return row["source_type"] is None or _source_visible(db, principal, row, None)
+
+
 def _visible_reminders(db, principal, now):
     query = select(reminders).where(reminders.c.owner_id == principal.user_id)
     for row in db.execute(query).mappings():
-        if row["source_type"] is None or _source_visible(db, principal, row, None):
+        if _can_read_reminder(db, principal, row):
             yield _reminder_data(row, now)
 
 
@@ -495,6 +522,51 @@ def post_reminder(body: ReminderCreate, db: Db, principal: Actor):
         raise HTTPException(404, "Reminder source not found.")
     db.execute(insert(reminders).values(owner_id=principal.user_id, **row))
     return _reminder_data(row, _datetime(utcnow()))
+
+
+def deliver_due_reminders(engine: Engine, *, now: datetime | None = None) -> int:
+    """Run one delivery pass for an initialized deployment database."""
+    now = _datetime(now) if now is not None else datetime.now(UTC)
+    # Stored UTC timestamps may omit fractional seconds. Filter up to the
+    # next whole second in SQL, then test exact due time as a datetime.
+    next_second = now.replace(microsecond=0) + timedelta(seconds=1)
+    upper_bound = next_second.isoformat(timespec="seconds").removesuffix("+00:00")
+    claim = sqlite_insert if engine.dialect.name == "sqlite" else postgres_insert
+    delivered = 0
+    with engine.begin() as db:
+        instance = db.execute(select(identity.c.profile, identity.c.deployment_id).where(
+            identity.c.key == "instance",
+        )).one_or_none()
+        if instance is None or instance.profile not in {"office", "lms"}:
+            raise RuntimeError("Reminder delivery requires an initialized deployment.")
+        eligible_roles = {"admin", "staff"} if instance.profile == "office" else {"admin", "teacher", "student"}
+        pending = (
+            select(reminders, users.c.role)
+            .join(users, users.c.id == reminders.c.owner_id)
+            .outerjoin(reminder_deliveries, reminder_deliveries.c.reminder_id == reminders.c.id)
+            .where(
+                reminders.c.remind_at < upper_bound, users.c.active.is_(True),
+                users.c.role.in_(eligible_roles), reminder_deliveries.c.reminder_id.is_(None),
+            )
+            .order_by(reminders.c.remind_at, reminders.c.id)
+            .execution_options(yield_per=100)
+        )
+        with db.execute(pending) as candidates:
+            for row in candidates.mappings():
+                if _datetime(row["remind_at"]) > now:
+                    continue
+                actor = Principal(row["owner_id"], row["role"], instance.profile, instance.deployment_id, "")
+                if not _can_read_reminder(db, actor, row):
+                    continue
+                inserted = db.scalar(claim(reminder_deliveries).values(
+                    reminder_id=row["id"], delivered_at=_z(now),
+                ).on_conflict_do_nothing(
+                    index_elements=[reminder_deliveries.c.reminder_id],
+                ).returning(reminder_deliveries.c.reminder_id))
+                if inserted is not None:
+                    notify(db, actor.user_id, "reminder.due", "reminder", row["id"])
+                    delivered += 1
+    return delivered
 
 
 @router.get("/dashboard")

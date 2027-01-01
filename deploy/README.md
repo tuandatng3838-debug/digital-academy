@@ -1,0 +1,7 @@
+# Separate deployment templates (not production acceptance)
+
+Use each Compose file on its own independently governed host/network. `academy-office` and `academy-lms` have different named projects, volumes and internal-only Docker networks. PostgreSQL is not host-published; the API binds only to local host loopback. Place the approved TLS reverse proxy on that same host, preserve the externally configured Host/Origin, never put both profiles behind one shared identity or storage system. Do not expose the prototype to Internet or production users from these templates alone.
+
+Set a unique `ACADEMY_DEPLOYMENT_ID` and approved HTTPS `ACADEMY_ORIGIN` for each profile. Supply two **different** owner-managed secret files per deployment: `ACADEMY_DB_URL_FILE` (SQLAlchemy PostgreSQL URL using `postgresql+psycopg://` and host `db`) and `ACADEMY_PG_PASSWORD_FILE` (database password). Store secrets outside this repository with restricted file permissions; never put real secrets in a CLI command, code, logs or Git. Apply reviewed migrations before production startup. Docker secrets file permissions must allow the non-root API to read its own DB URL and no other secrets.
+
+Each template defaults to AI disabled. Office local AI requires a separate verified local runtime sharing the API's loopback namespace (see demo runbook), not an Internet provider. LMS cloud egress remains disabled until a destination and data policy are approved. Docker runtime and physical LAN/TLS isolation still require independent acceptance; static validation does not prove this.

@@ -1,4 +1,4 @@
-"""Personal task proposals. Authorized chat context, no remote AI or automatic execution."""
+"""Personal task proposals. Office chat context or approved synthetic LMS input. No automatic execution."""
 import asyncio
 import hashlib
 import json
@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from sqlalchemy import Boolean, Column, ForeignKey, Integer, String, Table, Text, func, select
 
 from app.core import get_db, get_principal, metadata, new_id, sessions, users, utcnow
+from app.modules import cloud_ai
 from app.modules.messaging import can_access_conversation, conversation_members, messages
 
 router = APIRouter(prefix="/api")
@@ -83,6 +84,7 @@ class Strict(BaseModel):
 
 class Input(Strict):
     text: str = Field(min_length=1, max_length=2000)
+    cloud_approved: bool = False
     source_type: Literal["conversation"] | None = None
     source_id: str | None = Field(default=None, pattern=(
         r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"))
@@ -219,17 +221,23 @@ async def propose(body: Input, request: Request, p=Depends(get_principal), db=De
     cid = body.source_id
     local_enabled = cfg.ai_mode == "local" and p.profile == "office"
     fixture_enabled = cfg.ai_mode == "fixture" and cfg.demo and p.profile == "lms"
-    if not (local_enabled or fixture_enabled):
+    cloud_enabled = cfg.ai_mode == "cloud" and p.profile == "lms"
+    if not (local_enabled or fixture_enabled or cloud_enabled):
         raise HTTPException(503, "AI_UNAVAILABLE")
-    if cid:
-        context, revision = recent(db, p, cid)
-    if local_enabled:
-        if cid:
-            proposal = await local(cfg.local_ai_url, body.text, context)
-        else:
-            proposal = await local(cfg.local_ai_url, body.text)
+    if cloud_enabled:
+        # Deny all source references before reading even authorized conversations.
+        if cid is not None:
+            raise HTTPException(403, "CLOUD_DATA_DENIED")
+        proposal = Proposal.model_validate(await cloud_ai.propose(
+            cfg, p, body.text, approved=body.cloud_approved, source_id=cid))
     else:
-        proposal = Proposal(title="Ôn tập bài học", description="[FIXTURE] Nhắc việc học tập mẫu.")
+        if cid:
+            context, revision = recent(db, p, cid)
+        if local_enabled:
+            proposal = await local(cfg.local_ai_url, body.text, context) if cid else await local(
+                cfg.local_ai_url, body.text)
+        else:
+            proposal = Proposal(title="Ôn tập bài học", description="[FIXTURE] Nhắc việc học tập mẫu.")
     active(db, p)
     # The model cannot choose a deadline. Only copy a single explicit UTC literal.
     dates = re.findall(r"(?<!\w)[0-9]{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ(?!\w)", body.text)
