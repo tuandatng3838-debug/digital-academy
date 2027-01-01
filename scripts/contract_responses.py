@@ -30,6 +30,7 @@ MAPPING={
  '/api/dashboard':obj(tasks=I,open_tasks=I,events=I,announcements=I,unread_notifications=I,deadlines=arr(CAL),upcoming_reminders=arr(REM)),
  '/api/tasks/{id}':TASK,'/api/announcements/{id}/ack':obj(id=S,acknowledged_at=N),'/api/notifications/{id}/read':NOTICE,
  '/api/courses':arr(GROUP),'/api/submissions/{submission_id}/feedback':SUB,
+ '/api/push/config':obj(enabled=B,public_key=N),'/api/push/subscriptions':obj(id=S),
  '/api/copilot/draft':DRAFT,'/api/copilot/drafts':arr(DRAFT),'/api/copilot/drafts/{draft_id}':DRAFT,'/api/copilot/drafts/{draft_id}/cancel':DRAFT,'/api/copilot/drafts/{draft_id}/confirm':obj(id=S,status=S,task_id=S),
 }
 COLLECTIONS={'/api/conversations':CONV,'/api/conversations/{id}/messages':MSG,'/api/tasks':TASK,'/api/calendar':CAL,'/api/reminders':REM,'/api/announcements':ANN,'/api/notifications':NOTICE,'/api/files':FILE,'/api/courses/{course_id}/assignments':ASSIGN,'/api/courses/{course_id}/materials':MATERIAL,'/api/assignments/{assignment_id}/submissions':SUB}
@@ -54,6 +55,7 @@ def enrich(schema,office_paths,public):
                 if not code.startswith('2'):
                     if code=='422':response['content']={'application/json':{'schema':ERROR}}
                     continue
+                if code=='204':response.pop('content',None);continue
                 if path=='/api/files/{id}':response['content']={'application/octet-stream':{'schema':{'type':'string','format':'binary'}}}
                 else:response['content']={'application/json':{'schema':success}}
             if path=='/api/files' and method=='post':operation['requestBody']={'required':True,'content':{'multipart/form-data':{'schema':{'type':'object','required':['file','parent_type','parent_id'],'properties':{'file':{'type':'string','format':'binary'},'parent_type':{'type':'string','enum':['conversation','course']},'parent_id':S}}}}}

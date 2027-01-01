@@ -233,6 +233,8 @@ def _backup_database(settings, database):
                 source.backup(destination)
                 destination.execute("DELETE FROM sessions")
                 destination.execute("DELETE FROM account_enrollments")
+                destination.execute("DELETE FROM push_deliveries")
+                destination.execute("DELETE FROM push_subscriptions")
                 destination.commit()
                 return _sqlite_roster(destination, settings)
             finally:
@@ -244,7 +246,7 @@ def _backup_database(settings, database):
             roster = _postgres_roster(db, settings)
             _postgres_command(
                 settings, "pg_dump", "--format=custom", "--schema=public", "--no-owner", "--no-privileges",
-                "--exclude-table-data=public.sessions", "--exclude-table-data=public.account_enrollments", f"--file={database}",
+                "--exclude-table-data=public.sessions", "--exclude-table-data=public.account_enrollments", "--exclude-table-data=public.push_deliveries", "--exclude-table-data=public.push_subscriptions", f"--file={database}",
             )
             return roster
     finally:
@@ -314,7 +316,7 @@ def _restore_database(settings, database, inventory):
     if settings.backend == "sqlite":
         target = Path(settings.url.database)
         with _sqlite_connection(database) as db:
-            if _sqlite_roster(db, settings) != expected or db.execute("SELECT 1 FROM sessions LIMIT 1").fetchone() or db.execute("SELECT 1 FROM account_enrollments LIMIT 1").fetchone():
+            if _sqlite_roster(db, settings) != expected or db.execute("SELECT 1 FROM sessions LIMIT 1").fetchone() or db.execute("SELECT 1 FROM account_enrollments LIMIT 1").fetchone() or db.execute("SELECT 1 FROM push_subscriptions LIMIT 1").fetchone():
                 raise DatabaseToolError("Snapshot database does not match the file inventory or contains sessions.")
         # Reserve the target exclusively. Delete it only if our copy fails.
         descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
@@ -337,7 +339,7 @@ def _restore_database(settings, database, inventory):
                 settings, "pg_restore", "--schema=public", "--no-owner", "--no-privileges",
                 "--exit-on-error", "--single-transaction", str(database),
             )
-            if _postgres_roster(db, settings) != expected or db.scalar(text("SELECT 1 FROM public.sessions LIMIT 1")) or db.scalar(text("SELECT 1 FROM public.account_enrollments LIMIT 1")):
+            if _postgres_roster(db, settings) != expected or db.scalar(text("SELECT 1 FROM public.sessions LIMIT 1")) or db.scalar(text("SELECT 1 FROM public.account_enrollments LIMIT 1")) or db.scalar(text("SELECT 1 FROM public.push_subscriptions LIMIT 1")):
                 raise DatabaseToolError("Restored database does not match the attachment inventory or contains sessions.")
     finally:
         engine.dispose()

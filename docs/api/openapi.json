@@ -107,6 +107,68 @@
         "title": "AssignmentIn",
         "type": "object"
       },
+      "BrowserKeys": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "format": "password",
+            "maxLength": 22,
+            "minLength": 22,
+            "title": "Auth",
+            "type": "string",
+            "writeOnly": true
+          },
+          "p256dh": {
+            "format": "password",
+            "maxLength": 87,
+            "minLength": 87,
+            "title": "P256Dh",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "p256dh",
+          "auth"
+        ],
+        "title": "BrowserKeys",
+        "type": "object"
+      },
+      "BrowserSubscription": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "format": "password",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Endpoint",
+            "type": "string",
+            "writeOnly": true
+          },
+          "expirationTime": {
+            "anyOf": [
+              {
+                "maximum": 253402300799999.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expirationtime"
+          },
+          "keys": {
+            "$ref": "#/components/schemas/BrowserKeys"
+          }
+        },
+        "required": [
+          "endpoint",
+          "keys"
+        ],
+        "title": "BrowserSubscription",
+        "type": "object"
+      },
       "Confirm": {
         "additionalProperties": false,
         "properties": {
@@ -191,6 +253,24 @@
           "title"
         ],
         "title": "Edit",
+        "type": "object"
+      },
+      "EndpointBody": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "format": "password",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Endpoint",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "endpoint"
+        ],
+        "title": "EndpointBody",
         "type": "object"
       },
       "EventCreate": {
@@ -4082,6 +4162,195 @@
           }
         ],
         "summary": "Read Notification",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
+      }
+    },
+    "/api/push/config": {
+      "get": {
+        "operationId": "push_config_api_push_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "public_key": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Push Config",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
+      }
+    },
+    "/api/push/subscriptions": {
+      "delete": {
+        "operationId": "unsubscribe_api_push_subscriptions_delete",
+        "parameters": [
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Unsubscribe",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
+      },
+      "post": {
+        "operationId": "subscribe_api_push_subscriptions_post",
+        "parameters": [
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowserSubscription"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Subscribe",
         "x-profiles": [
           "office",
           "lms"

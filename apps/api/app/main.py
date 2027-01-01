@@ -1,6 +1,6 @@
 from collections import defaultdict,deque
 from contextlib import asynccontextmanager
-import importlib, threading, asyncio, logging
+import importlib, threading, asyncio, logging, os
 from fastapi import FastAPI,Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse,FileResponse
@@ -34,7 +34,7 @@ class RequestBodyLimit:
             return await receive()
         await self.app(scope,replay,send)
 
-MODULES=('directory','lms','messaging','work','files','copilot','accounts')
+MODULES=('directory','lms','messaging','work','files','copilot','accounts','push')
 def create_app(config=None):
     config=config or Config.from_env()
     loaded=[importlib.import_module('app.modules.'+name) for name in MODULES]
@@ -45,9 +45,12 @@ def create_app(config=None):
         try:
             initialize(engine,config);seed(engine,config)
             from app.modules.work import deliver_due_reminders
+            from app.modules.push import deliver_pending_push
             async def tick():
                 try:
-                    await asyncio.to_thread(deliver_due_reminders,engine);app.state.scheduler_ok=True
+                    await asyncio.to_thread(deliver_due_reminders,engine)
+                    await asyncio.to_thread(deliver_pending_push,engine,config,policy=app.state.push_policy)
+                    app.state.scheduler_ok=True
                 except Exception:
                     app.state.scheduler_ok=False
                     logging.getLogger("academy").warning("Reminder pass failed; will retry")
@@ -65,7 +68,9 @@ def create_app(config=None):
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request:Request,exc:RequestValidationError):
         return JSONResponse({'detail':'Invalid request'},status_code=422)
+    from app.modules.push import policy_from_env as push_policy_from_env
     app.state.config=config;app.state.storage_root=config.storage_root
+    app.state.push_policy=push_policy_from_env(config.profile,config.demo,os.environ)
     app.state.login_lock=threading.Lock();app.state.login_attempts=defaultdict(deque)
     @app.middleware('http')
     async def guard(request:Request,call_next):

@@ -74,7 +74,7 @@ class DatabaseRecoveryTests(unittest.TestCase):
         self.assertEqual(len(list(self.restored_files.iterdir())), 2)
 
     def test_sqlite_offline_recovery_and_denials(self):
-        for name in ("directory", "lms", "messaging", "work", "files", "copilot", "accounts"):
+        for name in ("directory", "lms", "messaging", "work", "files", "copilot", "accounts", "push"):
             importlib.import_module(f"app.modules.{name}")
         path = self.root / "source.db"
         url = f"sqlite:///{path}"
@@ -105,7 +105,7 @@ class DatabaseRecoveryTests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("ACADEMY_TEST_POSTGRES_PORT"), "isolated PostgreSQL runtime not requested")
     def test_postgres_revisions_rollback_and_offline_recovery(self):
-        for name in ("directory", "lms", "messaging", "work", "files", "copilot", "accounts"):
+        for name in ("directory", "lms", "messaging", "work", "files", "copilot", "accounts", "push"):
             importlib.import_module(f"app.modules.{name}")
         port = int(os.environ["ACADEMY_TEST_POSTGRES_PORT"])
         server = URL.create("postgresql+psycopg", username="academy_test", password=os.environ.get("ACADEMY_TEST_POSTGRES_PASSWORD"), host="127.0.0.1",port=port).render_as_string(hide_password=False)
@@ -127,7 +127,7 @@ class DatabaseRecoveryTests(unittest.TestCase):
         self.command(source_url, self.source_files, "migrate", "--through", "0001")
         self.assertEqual(
             set(inspect(source).get_table_names(schema="public")),
-            (set(metadata.tables) - {"account_enrollments","work_reminder_deliveries"}) | {"academy_schema_revisions"},
+            (set(metadata.tables) - {"account_enrollments","work_reminder_deliveries","push_subscriptions","push_deliveries"}) | {"academy_schema_revisions"},
         )
         self.source_files.mkdir(mode=0o700)
         (self.source_files / ".deployment").write_text(f"{_PROFILE}\n{_DEPLOYMENT}\n")
@@ -137,7 +137,7 @@ class DatabaseRecoveryTests(unittest.TestCase):
         self.command(source_url, self.source_files, "migrate")
         with source.begin() as db:
             self.assertEqual(db.execute(text("SELECT revision FROM academy_schema_revisions ORDER BY revision")).all(),
-                             [("0001",), ("0002",), ("0003",)])
+                             [("0001",), ("0002",), ("0003",), ("0004",)])
             self.assertIsNotNone(db.scalar(text("SELECT to_regclass('public.ix_da_files_parent_lookup')")))
             self.assertEqual(set(inspect(source).get_table_names(schema="public")),set(metadata.tables)|{"academy_schema_revisions"})
             self.assertEqual(db.scalar(text("SELECT count(*) FROM users")), 1)

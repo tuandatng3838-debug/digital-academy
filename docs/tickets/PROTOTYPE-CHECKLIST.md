@@ -1,6 +1,6 @@
 # P0 function-first readiness ledger (52 tickets)
 
-Status at 2027-01-01: **47 prototype-ready, 5 partial/HOLD/deferred**. READY means the reduced, user-approved prototype scope has implementation/evidence, not full original acceptance or production readiness. Owner approved the demo and further work; production acceptance remains pending. Existing tests stay in the repository. Do not count a fixture as cloud inference.
+Status at 2027-01-01: **49 prototype-ready, 3 partial/HOLD/deferred**. READY means the reduced, user-approved prototype scope has implementation/evidence, not full original acceptance or production readiness. Owner approved the demo and further work; production acceptance remains pending. Existing tests stay in the repository. Do not count a fixture as cloud inference.
 
 | Ticket | Scope | Prototype status / evidence |
 |---|---|---|
@@ -32,7 +32,7 @@ Status at 2027-01-01: **47 prototype-ready, 5 partial/HOLD/deferred**. READY mea
 | DA034 | LMS UI | READY: teacher/student actual browser workflow |
 | DA035 | Directory UI | READY: search, preview, confirm |
 | DA036 | Notices UI | READY: announcements and notification read |
-| DA037 | PWA | PARTIAL: manifest, service worker static-only cache, install/foreground notification UI verified; actual mobile/background push pending |
+| DA037 | PWA | PARTIAL: static-only service worker and foreground notifications, LMS mock Web Push API with opt-in/revocation and mock delivery; actual device/vendor delivery pending |
 | DA038 | UI integration | READY: both profiles real browser flows |
 | DA040 | AI adapter base | READY: scoped proposal schema and fail closed |
 | DA041 | Office local AI | READY: pinned local CPU model, direct/context and actual browser confirmation |
@@ -51,10 +51,10 @@ Status at 2027-01-01: **47 prototype-ready, 5 partial/HOLD/deferred**. READY mea
 | DA056 | Backup/restore | READY: source Git backup and actual offline Office/LMS PostgreSQL plus SQLite data/file recovery; production retention/DR remains separately scoped |
 | DA057 | Operational readiness | READY for demo: readiness, bounded request, 24 concurrent reads and scheduler checks; scale/production observability not certified |
 | DA060 | Packaging | READY for demo: setup/start scripts and pinned local AI installer |
-| DA061 | Offline clean installation | HOLD: full offline distribution not validated |
+| DA061 | Offline clean installation | READY for demo: Linux/Python 3.12 hashed wheelhouse and prebuilt frontend installed from local package index disabled, clean smoke passed |
 | DA062 | Runbook | READY: local demo setup and scope |
 | DA063 | Demo evidence | READY: backend/build/browser and actual local AI evidence |
 | DA064 | Owner acceptance | READY: owner explicitly approved the functional demo on 2027-01-01; not production acceptance |
-| DA065 | Production release | HOLD: not production ready |
+| DA065 | Production release | READY for demo: immutable demo-v0.1 branch and downloadable source/offline artifact; production release remains HOLD |
 
 Remaining 20 P1/P2 roadmap items are not part of this approval gate. Expanded production checks and release remain separately scoped; see ../checkpoints/DEFERRED-TESTS.md.
