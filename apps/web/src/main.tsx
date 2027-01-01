@@ -95,7 +95,7 @@ function App() {
         {page === "courses" && !office && <Courses csrf={session.csrf_token} role={session.user.role} />}
         {page === "announcements" && office && <Announcements csrf={session.csrf_token} />}
         {page === "directory" && <Directory csrf={session.csrf_token} role={session.user.role} />}
-        {page === "notifications" && <Notifications csrf={session.csrf_token} />}
+        {page === "notifications" && <Notifications csrf={session.csrf_token} runtime={runtime} user={session.user} />}
         {page === "copilot" && <Copilot csrf={session.csrf_token} initialText={copilotInput} initialSource={copilotSource} mode={runtime.ai_mode||"disabled"} />}
       </main>
     </div>
@@ -555,11 +555,70 @@ function Directory({csrf,role}:{csrf:string;role:string}) {
   </>;
 }
 
-function Notifications({ csrf }: { csrf: string }) {
+function LivePushSettings({csrf,runtime,user}:{csrf:string;runtime:Runtime;user:User}) {
+  const {data:policy}=useLoad<{enabled:boolean;public_key:string|null}>("/push/live/config");
+  const [busy,setBusy]=useState(false),[message,setMessage]=useState("");
+  const key="academy-live-push:"+runtime.deployment_id;
+  const [registered,setRegistered]=useState(false),[other,setOther]=useState(false);
+  const supported=window.isSecureContext&&"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
+  function record():{account:string;id:string}|null {
+    const raw=localStorage.getItem(key);if(!raw)return null;
+    const value=JSON.parse(raw);
+    if(typeof value.account!=="string"||typeof value.id!=="string"||!/^[0-9a-f-]{36}$/i.test(value.id))throw new Error("Invalid local subscription record");
+    return value;
+  }
+  useEffect(()=>{try{const saved=record();setRegistered(saved?.account===user.id);setOther(!!saved&&saved.account!==user.id);}catch{setMessage("Không đọc được trạng thái thiết bị.");}},[key,user.id]);
+  async function enable(){
+    if(!supported||!policy?.enabled||!policy.public_key)return;
+    setBusy(true);setMessage("");
+    let created:PushSubscription|null=null,serverId:string|null=null;
+    try{
+      const saved=record();if(saved&&saved.account!==user.id)throw new Error("Other account");
+      // Check storage before creating a browser subscription.
+      localStorage.setItem(key+":check","1");localStorage.removeItem(key+":check");
+      if(await Notification.requestPermission()!=="granted")throw new Error("Permission denied");
+      const worker=await navigator.serviceWorker.ready;
+      const existing=await worker.pushManager.getSubscription();
+      const encoded=policy.public_key.replace(/-/g,"+").replace(/_/g,"/");
+      const padded=encoded+"=".repeat((4-encoded.length%4)%4);
+      const publicKey=Uint8Array.from(atob(padded),c=>c.charCodeAt(0));
+      let subscription=existing;
+      if(!subscription){subscription=await worker.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey});created=subscription;}
+      const receipt=await post<{id:string}>("/push/live/subscriptions",subscription.toJSON(),csrf);
+      serverId=receipt.id;
+      localStorage.setItem(key,JSON.stringify({account:user.id,id:receipt.id}));
+      setRegistered(true);setMessage("Đã đăng ký. Dịch vụ gửi thật cần được nghiệm thu trên thiết bị.");
+    }catch{
+      if(serverId)await api("/push/live/subscriptions/"+encodeURIComponent(serverId),{method:"DELETE"},csrf).catch(()=>{});
+      if(created)await created.unsubscribe().catch(()=>{});
+      setMessage("Không đăng ký được. Kiểm tra quyền thông báo và đăng ký hiện tại.");
+    }finally{setBusy(false);}
+  }
+  async function disable(){
+    setBusy(true);setMessage("");
+    try{
+      const saved=record();if(!saved||saved.account!==user.id)throw new Error("No matching subscription");
+      await api("/push/live/subscriptions/"+encodeURIComponent(saved.id),{method:"DELETE"},csrf);
+      const worker=await navigator.serviceWorker.getRegistration();
+      const subscription=await worker?.pushManager.getSubscription();
+      if(subscription)await subscription.unsubscribe();
+      localStorage.removeItem(key);setRegistered(false);setMessage("Đã thu hồi quyền gửi trên thiết bị.");
+    }catch{setMessage("Chưa thu hồi hoàn toàn. Hãy thử lại.");}
+    finally{setBusy(false);}
+  }
+  if(!policy&&!registered&&!other)return null;
+  return <section className="card stack"><h2>Thông báo nền trên điện thoại</h2>
+    <p>Chỉ bật trên thiết bị cá nhân. Thông báo chung có thể đến khi ứng dụng đóng hoặc đã đăng xuất; nội dung chi tiết cần đăng nhập.</p>
+    {other?<Notice>Thiết bị có đăng ký của tài khoản khác. Hãy dùng tài khoản đó để tắt trước.</Notice>:registered?<button disabled={busy} onClick={()=>void disable()}>Tắt thông báo nền</button>:policy?.enabled&&supported?<button disabled={busy} onClick={()=>void enable()}>Đăng ký thông báo nền</button>:<Notice>Chưa bật dịch vụ gửi thật hoặc trình duyệt không hỗ trợ.</Notice>}
+    {message&&<Notice>{message}</Notice>}
+  </section>;
+}
+
+function Notifications({ csrf,runtime,user }: { csrf: string;runtime:Runtime;user:User }) {
   const [tick,bump]=useState(0);
   const { data, error } = useLoad<Row>("/notifications",tick);
   const rows = arr<Row>(data); const [busy, setBusy] = useState("");
-  return <><Heading title="Hộp thông báo" />{error ? <Notice>{error}</Notice> : !data ? <Notice>Đang tải…</Notice> :
+  return <><Heading title="Hộp thông báo" />{runtime.profile==="lms"&&<LivePushSettings csrf={csrf} runtime={runtime} user={user}/>}{error ? <Notice>{error}</Notice> : !data ? <Notice>Đang tải…</Notice> :
     rows.length ? rows.map(n => <article className="card inline" key={String(n.id)}><div><b>{text(n.kind)}</b><p>{stamp(n.created_at)}</p></div>
       {!n.read_at && <button disabled={busy === String(n.id)} onClick={async () => {
         setBusy(String(n.id));

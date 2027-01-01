@@ -32,7 +32,7 @@ Status at 2027-01-01: **49 prototype-ready, 3 partial/HOLD/deferred**. READY mea
 | DA034 | LMS UI | READY: teacher/student actual browser workflow |
 | DA035 | Directory UI | READY: search, preview, confirm |
 | DA036 | Notices UI | READY: announcements and notification read |
-| DA037 | PWA | PARTIAL: static-only service worker and foreground notifications, LMS mock Web Push API with opt-in/revocation and mock delivery; actual device/vendor delivery pending |
+| DA037 | PWA | PARTIAL: static-only service worker and foreground notifications, LMS mock and optional live Web Push implementation, explicit browser opt-in/revocation, encrypted subscription, generic payload, durable claim; synthetic tests and PostgreSQL migration passed; actual device/vendor delivery pending |
 | DA038 | UI integration | READY: both profiles real browser flows |
 | DA040 | AI adapter base | READY: scoped proposal schema and fail closed |
 | DA041 | Office local AI | READY: pinned local CPU model, direct/context and actual browser confirmation |

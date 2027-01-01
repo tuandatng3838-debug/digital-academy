@@ -79,7 +79,7 @@ def build_engine(config: Config):
     if url.get_backend_name()=='sqlite':
         if not config.demo or not url.database or url.database==':memory:': raise ValueError('Separate persistent demo database required')
         Path(url.database).resolve().parent.mkdir(parents=True,exist_ok=True)
-        engine=create_engine(config.database_url,connect_args={'check_same_thread':False})
+        engine=create_engine(config.database_url,hide_parameters=True,connect_args={'check_same_thread':False})
         @event.listens_for(engine,'connect')
         def fk(conn,_):
             cur=conn.cursor();cur.execute('PRAGMA foreign_keys=ON');cur.close()

@@ -31,6 +31,7 @@ MAPPING={
  '/api/tasks/{id}':TASK,'/api/announcements/{id}/ack':obj(id=S,acknowledged_at=N),'/api/notifications/{id}/read':NOTICE,
  '/api/courses':arr(GROUP),'/api/submissions/{submission_id}/feedback':SUB,
  '/api/push/config':obj(enabled=B,public_key=N),'/api/push/subscriptions':obj(id=S),
+ '/api/push/live/config':obj(enabled=B,public_key=N),'/api/push/live/subscriptions':obj(id=S),
  '/api/copilot/draft':DRAFT,'/api/copilot/drafts':arr(DRAFT),'/api/copilot/drafts/{draft_id}':DRAFT,'/api/copilot/drafts/{draft_id}/cancel':DRAFT,'/api/copilot/drafts/{draft_id}/confirm':obj(id=S,status=S,task_id=S),
 }
 COLLECTIONS={'/api/conversations':CONV,'/api/conversations/{id}/messages':MSG,'/api/tasks':TASK,'/api/calendar':CAL,'/api/reminders':REM,'/api/announcements':ANN,'/api/notifications':NOTICE,'/api/files':FILE,'/api/courses/{course_id}/assignments':ASSIGN,'/api/courses/{course_id}/materials':MATERIAL,'/api/assignments/{assignment_id}/submissions':SUB}

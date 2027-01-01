@@ -34,7 +34,7 @@ class RequestBodyLimit:
             return await receive()
         await self.app(scope,replay,send)
 
-MODULES=('directory','lms','messaging','work','files','copilot','accounts','push')
+MODULES=('directory','lms','messaging','work','files','copilot','accounts','push','push_live')
 def create_app(config=None):
     config=config or Config.from_env()
     loaded=[importlib.import_module('app.modules.'+name) for name in MODULES]
@@ -46,10 +46,12 @@ def create_app(config=None):
             initialize(engine,config);seed(engine,config)
             from app.modules.work import deliver_due_reminders
             from app.modules.push import deliver_pending_push
+            from app.modules.push_live import deliver_pending_live_push
             async def tick():
                 try:
                     await asyncio.to_thread(deliver_due_reminders,engine)
                     await asyncio.to_thread(deliver_pending_push,engine,config,policy=app.state.push_policy)
+                    await asyncio.to_thread(deliver_pending_live_push,engine,config,policy=app.state.live_push_policy)
                     app.state.scheduler_ok=True
                 except Exception:
                     app.state.scheduler_ok=False
@@ -71,6 +73,8 @@ def create_app(config=None):
     from app.modules.push import policy_from_env as push_policy_from_env
     app.state.config=config;app.state.storage_root=config.storage_root
     app.state.push_policy=push_policy_from_env(config.profile,config.demo,os.environ)
+    from app.modules.push_live import live_policy_from_env
+    app.state.live_push_policy=live_policy_from_env(config,os.environ)
     app.state.login_lock=threading.Lock();app.state.login_attempts=defaultdict(deque)
     @app.middleware('http')
     async def guard(request:Request,call_next):
@@ -96,7 +100,7 @@ def create_app(config=None):
         return {'status':'ready'}
     app.include_router(auth_router)
     for mod in loaded:
-        if config.profile=="office" and mod.__name__.endswith(".lms"):continue
+        if config.profile=="office" and mod.__name__.endswith((".lms",".push_live")):continue
         app.include_router(mod.router)
     web=(Path(__file__).resolve().parents[2]/'web'/'dist').resolve()
     @app.get('/{path:path}')

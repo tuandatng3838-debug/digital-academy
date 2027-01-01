@@ -294,6 +294,27 @@
     "authorization": "session and CSRF on writes"
   },
   {
+    "path": "/api/push/live/config",
+    "methods": [
+      "GET"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/push/live/subscriptions",
+    "methods": [
+      "POST"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
+    "path": "/api/push/live/subscriptions/{subscription_id}",
+    "methods": [
+      "DELETE"
+    ],
+    "authorization": "session and CSRF on writes"
+  },
+  {
     "path": "/api/push/subscriptions",
     "methods": [
       "DELETE"

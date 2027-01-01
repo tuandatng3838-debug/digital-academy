@@ -158,3 +158,7 @@ Linux x86_64 CPython 3.12 lock pins exact wheel hashes. Node lock pins web depen
 | update-browserslist-db | 1.4.1 | MIT |
 | vite | 6.4.6 | MIT |
 | yallist | 3.1.1 | ISC |
+
+## Optional live Web Push dependencies
+
+The optional Linux x86_64 CPython 3.12 lock pins 20 resolved wheels (including shared base packages). Offline hash-required installation and pip check passed. The combined installed dependency set was audited on 2027-01-01: 44 packages, 0 known findings. Optional dependencies are not required for the disabled demo. Upstream package metadata lists pywebpush, py-vapid (MPL-2.0), cryptography (Apache-2.0 OR BSD-3-Clause), http-ece (MIT), requests (Apache-2.0), aiohttp (Apache-2.0 AND MIT) and their transitive dependencies; see the optional lock for exact versions.

@@ -8,7 +8,7 @@ from sqlalchemy.engine import Connection
 
 _VERSION_DIR = Path(__file__).with_name("versions")
 _MIGRATION_LOCK = 702465021237139052
-_VERSION_FILES = ("0001_baseline.sql", "0002_file_parent_index.sql", "0003_account_reminder_tables.sql", "0004_push_mock_tables.sql")
+_VERSION_FILES = ("0001_baseline.sql", "0002_file_parent_index.sql", "0003_account_reminder_tables.sql", "0004_push_mock_tables.sql", "0005_push_live_tables.sql")
 
 
 class DatabaseToolError(RuntimeError):

@@ -4,6 +4,8 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+      args:
+        ACADEMY_INSTALL_LIVE_PUSH: ${ACADEMY_INSTALL_LIVE_PUSH:-0}
     restart: unless-stopped
     environment:
       ACADEMY_PROFILE: lms
