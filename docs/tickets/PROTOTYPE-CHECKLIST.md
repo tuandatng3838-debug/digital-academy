@@ -1,17 +1,17 @@
 # P0 function-first readiness ledger (52 tickets)
 
-Status at 2027-01-01: **42 prototype-ready, 10 partial/HOLD/deferred**. READY means the reduced, user-approved prototype scope has implementation/evidence, not full original acceptance or production readiness. Owner approved the demo and further work; production acceptance remains pending. Existing tests stay in the repository. Do not count a fixture as cloud inference.
+Status at 2027-01-01: **47 prototype-ready, 5 partial/HOLD/deferred**. READY means the reduced, user-approved prototype scope has implementation/evidence, not full original acceptance or production readiness. Owner approved the demo and further work; production acceptance remains pending. Existing tests stay in the repository. Do not count a fixture as cloud inference.
 
 | Ticket | Scope | Prototype status / evidence |
 |---|---|---|
 | DA001 | Repository/bootstrap | READY: source committed and remotely backed up |
 | DA002 | Architecture | READY: two independent profile design and recovery contract |
-| DA003 | Complete protocol review | PARTIAL: 48 HTTP operations and one WebSocket inventoried; current contract exported, independent review pending |
+| DA003 | Complete protocol review | READY: independent route/authorization review 48 HTTP + one WebSocket, findings fixed and browser/PG smoke verified |
 | DA004 | Ticket register | READY: P0/roadmap and readiness ledger |
 | DA005 | Constraints and safety scope | READY: separate identity/storage; synthetic data; no production claim |
 | DA010 | Backend bootstrap | READY: 6 routers and runtime/health |
 | DA011 | Web bootstrap | READY: TypeScript/Vite build and real browser |
-| DA012 | Database | PARTIAL: isolated SQLite demo tested; PostgreSQL migration acceptance pending |
+| DA012 | Database | READY: isolated SQLite and PostgreSQL 17.12 migrated profile databases and readiness passed |
 | DA013 | Deployment | PARTIAL: isolated Compose templates and loopback static checks; Docker runtime and physical LAN/TLS acceptance pending |
 | DA014 | Synthetic seed | READY: distinct roles and sample groups |
 | DA015 | Harness | READY: focused backend and browser tests |
@@ -36,7 +36,7 @@ Status at 2027-01-01: **42 prototype-ready, 10 partial/HOLD/deferred**. READY me
 | DA038 | UI integration | READY: both profiles real browser flows |
 | DA040 | AI adapter base | READY: scoped proposal schema and fail closed |
 | DA041 | Office local AI | READY: pinned local CPU model, direct/context and actual browser confirmation |
-| DA042 | LMS cloud AI | PARTIAL: strict optional LMS cloud gateway, deny-by-default empty reviewed destinations, mock tests; real provider pending |
+| DA042 | LMS cloud AI | PARTIAL: owner selected DeepSeek Flash, exact official endpoint adapter and mocked contract tests; live API key/call pending |
 | DA043 | Authorized context | READY: bounded conversation context and revocation smoke |
 | DA044 | Draft lifecycle | READY: edit, explicit confirm, idempotency and cancel |
 | DA045 | AI UI | READY: real browser draft and explicit confirmation |
@@ -44,12 +44,12 @@ Status at 2027-01-01: **42 prototype-ready, 10 partial/HOLD/deferred**. READY me
 | DA047 | AI integration | READY: Office real local and LMS fixture integrated |
 | DA050 | Regression suite | READY: risk-based 19 backend tests + actual Chromium workflows; extended matrix recorded separately |
 | DA051 | Auth and security | READY for demo: essential access/CSRF and file denial checks; broader security not certified |
-| DA052 | PostgreSQL | HOLD: restored code requires migrations/database acceptance |
+| DA052 | PostgreSQL | READY: three versioned revisions, real PG rollback/upgrade, wrong-profile rejection and concurrent confirmation; production migration rehearsal remains separately scoped |
 | DA053 | Instance isolation | READY for demo: separate DB, cookies, storage and wrong identity denial; physical network separate acceptance deferred |
 | DA054 | Realtime | READY: actual single-worker WebSocket signal and session/membership revocation; multiworker/ingress acceptance remains limited |
 | DA055 | Browser E2E | READY: three actual browser workflows; broader client matrix deferred |
-| DA056 | Backup/restore | PARTIAL: Git source backup verified; DB/file disaster recovery pending |
-| DA057 | Operational readiness | PARTIAL: readiness and scheduler checks, dependency audits; extended load/production monitoring not verified |
+| DA056 | Backup/restore | READY: source Git backup and actual offline Office/LMS PostgreSQL plus SQLite data/file recovery; production retention/DR remains separately scoped |
+| DA057 | Operational readiness | READY for demo: readiness, bounded request, 24 concurrent reads and scheduler checks; scale/production observability not certified |
 | DA060 | Packaging | READY for demo: setup/start scripts and pinned local AI installer |
 | DA061 | Offline clean installation | HOLD: full offline distribution not validated |
 | DA062 | Runbook | READY: local demo setup and scope |

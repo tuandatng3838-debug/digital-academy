@@ -5,6 +5,8 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import Column, String, Table, Text, UniqueConstraint, select
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from app.core import metadata, get_db, get_principal, new_id, groups, memberships, users
 
@@ -175,7 +177,9 @@ def submit(assignment_id: str, body: SubmissionIn, db=Depends(get_db),
     data = {"id": new_id(), "assignment_id": assignment_id,
             "author_id": principal.user_id, "body": body.body,
             "feedback": None, "grade": None}
-    db.execute(submissions.insert().values(**data))
+    insert=sqlite_insert if db.dialect.name=="sqlite" else postgres_insert
+    inserted=db.scalar(insert(submissions).values(**data).on_conflict_do_nothing(index_elements=["assignment_id","author_id"]).returning(submissions.c.id))
+    if inserted is None: raise HTTPException(409,"Already submitted")
     return data
 
 

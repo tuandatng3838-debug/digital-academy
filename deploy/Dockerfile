@@ -11,6 +11,7 @@ RUN python -m pip install --no-cache-dir --require-hashes -r /tmp/requirements.l
     groupadd --gid 10001 academy && useradd --uid 10001 --gid 10001 --no-create-home academy && \
     mkdir -p /var/lib/academy/files && chown -R 10001:10001 /var/lib/academy
 COPY apps/api/ apps/api/
+COPY scripts/database.py scripts/database.py
 COPY --from=web /src/apps/web/dist apps/web/dist
 ENV PYTHONPATH=/srv/academy/apps/api PYTHONDONTWRITEBYTECODE=1
 USER 10001:10001

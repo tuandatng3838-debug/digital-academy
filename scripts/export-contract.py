@@ -13,7 +13,10 @@ def depends_on(node,call):
 
 with tempfile.TemporaryDirectory() as d:
     base=Path(d)
-    app=create_app(Config('office','contract-example','sqlite:///'+str(base/'unused.db'),base/'unused-files','http://localhost','disabled',True,False,'http://127.0.0.1:18749/v1/chat/completions'))
+    app=create_app(Config('lms','contract-example','sqlite:///'+str(base/'unused.db'),base/'unused-files','http://localhost','disabled',True,False,'http://127.0.0.1:18749/v1/chat/completions'))
+    office=create_app(Config('office','contract-office','sqlite:///'+str(base/'unused-office.db'),base/'unused-office-files','http://localhost','disabled',True,False,'http://127.0.0.1:18749/v1/chat/completions'))
+    office_paths=office.openapi()['paths']
+    assert not any(p.startswith(('/api/courses','/api/assignments','/api/submissions')) for p in office_paths)
     public={'/api/runtime','/api/health','/api/ready','/api/auth/login','/api/auth/activate'}
     inventory=[];seen=set()
     routes=list(app.routes)+list(auth_router.routes)
@@ -37,6 +40,9 @@ with tempfile.TemporaryDirectory() as d:
             if isinstance(operation,dict) and 'operationId' in operation:operations.append(operation['operationId'])
     assert len(operations)==len(set(operations))==len(seen)
     schema['paths']={path:item for path,item in schema['paths'].items() if path.startswith('/api/')}
+    # Enrich the generated route/request contract with public DTO shapes and documented security.
+    from contract_responses import enrich
+    enrich(schema,office_paths,public)
     (root/'docs/api/openapi.json').write_text(json.dumps(schema,ensure_ascii=False,sort_keys=True,indent=2)+'\n')
     (root/'docs/api/ROUTES.json').write_text(json.dumps(sorted(inventory,key=lambda x:(x['path'],x['methods'])),indent=2)+'\n')
     print(f'{len(seen)} unique HTTP operations, {sum(isinstance(r,APIWebSocketRoute) for r in routes)} websocket route, protected API dependency checks PASS')

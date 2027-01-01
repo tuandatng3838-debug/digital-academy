@@ -5,18 +5,18 @@ root=Path(__file__).resolve().parents[1];exe=os.environ.get('ACADEMY_CHROMIUM_EX
 python_bin=os.environ.get('ACADEMY_TEST_PYTHON',str(root/'.venv/bin/python'))
 password=secrets.token_urlsafe(20)
 real_ai=os.environ.get('ACADEMY_TEST_LOCAL_AI')=='1'
-def port():
- with socket.socket() as s:s.bind(('127.0.0.1',0));return s.getsockname()[1]
+def port(host):
+ with socket.socket() as s:s.bind((host,0));return s.getsockname()[1]
 with tempfile.TemporaryDirectory() as d:
  base=Path(d);processes=[];urls={}
  try:
   for profile in ('office','lms'):
-   pt=port();url=f'http://127.0.0.1:{pt}';urls[profile]=url
+   host='127.0.0.1' if profile=='office' else '127.0.0.2';pt=port(host);url=f'http://{host}:{pt}';urls[profile]=url
    env={**os.environ,'ACADEMY_PROFILE':profile,'ACADEMY_DEPLOYMENT_ID':'browser-demo-'+profile,'ACADEMY_DEMO':'1','ACADEMY_DATABASE_URL':'sqlite:///'+str(base/(profile+'.db')),'ACADEMY_STORAGE_ROOT':str(base/(profile+'-files')),'ACADEMY_ORIGIN':url,'ACADEMY_AI_MODE':('local' if real_ai else 'disabled') if profile=='office' else 'fixture','ACADEMY_DEMO_PASSWORD':password}
-   f=(base/(profile+'.log')).open('w');p=subprocess.Popen([python_bin,'-m','uvicorn','app.main:create_app','--factory','--host','127.0.0.1','--port',str(pt)],cwd=root/'apps/api',env=env,stdout=f,stderr=f);processes.append((p,f))
+   f=(base/(profile+'.log')).open('w');p=subprocess.Popen([python_bin,'-m','uvicorn','app.main:create_app','--factory','--host',host,'--port',str(pt)],cwd=root/'apps/api',env=env,stdout=f,stderr=f);processes.append((p,f))
    for _ in range(50):
     try:
-     with urllib.request.urlopen(url+'/api/health',timeout=1) as r:break
+     with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url+'/api/health',timeout=1) as r:break
     except Exception:time.sleep(.2)
    else:raise RuntimeError('Failed to start '+profile)
   with sync_playwright() as pw:
@@ -25,6 +25,8 @@ with tempfile.TemporaryDirectory() as d:
     ctx=browser.new_context(viewport={'width':1100,'height':800});page=ctx.new_page();page.on('pageerror',lambda e:err.append(str(e)))
     page.goto(urls[profile]);page.get_by_label('Tài khoản',exact=True).fill(user);page.get_by_label('Mật khẩu',exact=True).fill(password);page.get_by_role('button',name='Đăng nhập',exact=True).click();expect(page.get_by_role('button',name='Trò chuyện',exact=True)).to_be_visible();return ctx,page
    ca,a=login('office','staff1');cb,b=login('office','staff2')
+   same=ca.new_page();same.goto(urls['lms']);expect(same.get_by_role('heading',name='Đăng nhập')).to_be_visible();assert same.evaluate("fetch('/api/auth/me').then(r=>r.status)")==401
+   same.get_by_label('Tài khoản',exact=True).fill('teacher1');same.get_by_label('Mật khẩu',exact=True).fill(password);same.get_by_role('button',name='Đăng nhập',exact=True).click();expect(same.get_by_role('button',name='Khóa học')).to_be_visible();assert {c['name'] for c in ca.cookies([urls['office']+'/api/auth/me'])}=={'academy_office_session'};assert {c['name'] for c in ca.cookies([urls['lms']+'/api/auth/me'])}=={'academy_lms_session'};same.close();print('PASS same-browser separate host cookie isolation')
    a.get_by_role('button',name='Trò chuyện',exact=True).click();a.get_by_label('Tên nhóm').fill('Nhóm demo');a.get_by_label('Cán bộ hai',exact=True).check();a.get_by_role('button',name='Tạo nhóm',exact=True).click();expect(a.get_by_text('Đã tạo cuộc trò chuyện.')).to_be_visible();a.get_by_label('Tin nhắn',exact=True).fill('Tin nhắn thử nghiệm');a.get_by_role('button',name='Gửi',exact=True).click();expect(a.get_by_text('Tin nhắn thử nghiệm',exact=True)).to_be_visible()
    b.get_by_role('button',name='Trò chuyện',exact=True).click();b.get_by_label('Cuộc trò chuyện').select_option(label='Nhóm demo');expect(b.get_by_text('Tin nhắn thử nghiệm',exact=True)).to_be_visible();expect(b.get_by_text('Cập nhật trực tiếp',exact=True)).to_be_visible();a.get_by_label('Tin nhắn',exact=True).fill('Tin nhắn thứ hai');a.get_by_role('button',name='Gửi',exact=True).click();expect(b.get_by_text('Tin nhắn thứ hai',exact=True)).to_be_visible(timeout=3000)
    for page in (a,b):

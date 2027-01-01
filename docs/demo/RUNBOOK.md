@@ -1,10 +1,10 @@
 # Local prototype demo
 
-**Not an Internet/LAN production deployment.** The two demo instances run on separate loopback ports with separate database, deployment marker, cookie name and storage. SQLite is deliberately restricted to explicit demo mode. Use synthetic accounts and files only; do not expose either listener to the Internet. Real PostgreSQL/TLS networking, physical isolation, PWA mobile and production acceptance are deferred/HOLD (see `../checkpoints/DEFERRED-TESTS.md`).
+**Not an Internet/LAN production deployment.** The two demo instances run on separate loopback hosts and ports with separate database, deployment marker, cookie name and storage. SQLite is deliberately restricted to explicit demo mode. Use synthetic accounts and files only; do not expose either listener to the Internet. Real PostgreSQL/TLS networking, physical isolation, PWA mobile and production acceptance are deferred/HOLD (see `../checkpoints/DEFERRED-TESTS.md`).
 
 ## Setup and start
 
-Requirements: Python 3.12, Node 22+ and npm. On Linux/macOS or compatible shell, run `bash scripts/setup-demo.sh`. Before starting, set a synthetic demo password in your terminal without writing it to shell history (e.g. `read -rs ACADEMY_DEMO_PASSWORD; export ACADEMY_DEMO_PASSWORD`). Use the same explicitly chosen password for the synthetic seed accounts; this is not a real deployment setup. Run separate terminals for `bash scripts/start-demo.sh office` and `bash scripts/start-demo.sh lms`. Office: `http://127.0.0.1:18081/`, LMS: `http://127.0.0.1:18082/`. Stop with Ctrl+C. Do not commit `runtime/`, env files, databases, or model weights.
+Requirements: Python 3.12, Node 22+ and npm. On Linux/macOS or compatible shell, run `bash scripts/setup-demo.sh`. Before starting, set a synthetic demo password in your terminal without writing it to shell history (e.g. `read -rs ACADEMY_DEMO_PASSWORD; export ACADEMY_DEMO_PASSWORD`). Use the same explicitly chosen password for the synthetic seed accounts; this is not a real deployment setup. Run separate terminals for `bash scripts/start-demo.sh office` and `bash scripts/start-demo.sh lms`. Office: `http://127.0.0.1:18081/`, LMS: `http://127.0.0.2:18082/`. Stop with Ctrl+C. Do not commit `runtime/`, env files, databases, or model weights.
 
 ## Accounts
 
@@ -25,3 +25,22 @@ From the repository root, `PYTHONPATH=apps/api .venv/bin/python -m unittest disc
 Headless browser smoke (optional, after installing Playwright and its Chromium): `python scripts/browser-smoke.py`. To use an installed compatible Chromium set `ACADEMY_CHROMIUM_EXECUTABLE` to its executable. Verified with Chromium 156.0.8078.159 on Linux against two separate loopback demo instances: Office user-to-user chat and task completion; LMS teacher assignment, student submission and teacher feedback. This is not mobile/PWA or production acceptance.
 
 Optional real AI browser smoke: with the verified local model server running, set `ACADEMY_TEST_LOCAL_AI=1` when running `scripts/browser-smoke.py`. Verified Office chat→authorized context→real local AI draft→explicit confirmation, in addition to Office manual tasks and LMS teacher/student workflows. Stop the AI server after use.
+
+### Optional DeepSeek pilot for LMS
+The owner selected DeepSeek. The product adapter uses the official [`deepseek-flash` Chat Completions API](https://api-docs.deepseek.com/api/create-chat-completion/) and [JSON output](https://api-docs.deepseek.com/guides/json_mode/). It has passed mock-transport tests only. The default remains fixture; **real inference requires a separately configured API key and consent to send a synthetic sample**. No private chat, names, personal data, files or system credentials are transmitted. Never paste the API key into GitHub, a chat message or shell history. Use a protected key file outside the repo, readable only by the LMS service account. Configure in a separate LMS shell:
+
+```sh
+export ACADEMY_LMS_AI_MODE=cloud
+export ACADEMY_CLOUD_PROVIDER=deepseek
+export ACADEMY_CLOUD_ENDPOINT=https://api.deepseek.com/chat/completions
+export ACADEMY_CLOUD_TOKEN_FILE=/absolute/private/deepseek-key-file
+export ACADEMY_CLOUD_SYNTHETIC_ONLY=1
+export ACADEMY_CLOUD_DATA_APPROVED=1
+# Set synthetic demo password separately, then start LMS.
+bash scripts/start-demo.sh lms
+```
+
+The UI requires consent for one of three exact synthetic prompts, and confirmation separately creates the task. Do not run the Office instance with those cloud settings; it deliberately rejects any cloud configuration. Actual provider inference is not marked PASS until an authorized synthetic request succeeds.
+
+### Offline bundle
+On a connected Linux x86_64/Python 3.12 development host: `bash scripts/build-offline.sh /empty/output/directory`. Transfer the bundle privately to the disconnected target. Then run `bash source/scripts/install-offline.sh /path/to/bundle` while in the bundle directory. It verifies SHA-256 checksums and installs only local wheels, with no package index. The bundled frontend is prebuilt. Start either synthetic demo from the `source` directory. The local AI model/runtime may be downloaded separately on a connected computer using `scripts/setup-local-ai.sh` and transferred as verified `runtime/local-ai/` files; weights are intentionally not in the code repo. PostgreSQL/TLS production acceptance remains distinct from the demo package.

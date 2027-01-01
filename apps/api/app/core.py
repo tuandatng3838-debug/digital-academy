@@ -85,7 +85,9 @@ def build_engine(config: Config):
             cur=conn.cursor();cur.execute('PRAGMA foreign_keys=ON');cur.close()
         return engine
     if url.get_backend_name()!='postgresql': raise ValueError('Unsupported database')
-    return create_engine(config.database_url,pool_pre_ping=True)
+    if not url.host or not url.username or not url.database or any(k not in {'sslmode','sslrootcert','sslcert','sslkey','connect_timeout'} for k in url.query): raise ValueError('Invalid PostgreSQL configuration')
+    url=url.set(drivername='postgresql+psycopg')
+    return create_engine(url,pool_pre_ping=True,hide_parameters=True,connect_args={} if 'connect_timeout' in url.query else {'connect_timeout':5})
 
 def initialize(engine, config:Config):
     root=config.storage_root
@@ -95,13 +97,19 @@ def initialize(engine, config:Config):
     if marker.is_symlink() or (marker.exists() and marker.read_text()!=expected): raise RuntimeError('Storage deployment identity mismatch')
     if not marker.exists() and any(root.iterdir()): raise RuntimeError('Unbound storage directory not empty')
     with engine.begin() as db:
-        tables=inspect(db).get_table_names()
-        if tables and identity.name not in tables: raise RuntimeError('Unbound database not empty')
-        identity.create(db,checkfirst=True)
-        row=db.execute(select(identity).where(identity.c.key=='instance')).mappings().first()
-        if row and (row['profile']!=config.profile or row['deployment_id']!=config.deployment_id): raise RuntimeError('Database deployment identity mismatch')
-        if not row: db.execute(identity.insert().values(key='instance',profile=config.profile,deployment_id=config.deployment_id))
-        metadata.create_all(db)
+        if engine.dialect.name=='postgresql':
+            from migrations.runner import verify_current
+            verify_current(db,config.profile,config.deployment_id)
+            actual=set(inspect(db).get_table_names(schema='public'))
+            if not set(metadata.tables).issubset(actual): raise RuntimeError('Database schema missing required tables')
+        else:
+            tables=inspect(db).get_table_names()
+            if tables and identity.name not in tables: raise RuntimeError('Unbound database not empty')
+            identity.create(db,checkfirst=True)
+            row=db.execute(select(identity).where(identity.c.key=='instance')).mappings().first()
+            if row and (row['profile']!=config.profile or row['deployment_id']!=config.deployment_id): raise RuntimeError('Database deployment identity mismatch')
+            if not row: db.execute(identity.insert().values(key='instance',profile=config.profile,deployment_id=config.deployment_id))
+            metadata.create_all(db)
     if not marker.exists():
         with marker.open('x') as f: f.write(expected)
 

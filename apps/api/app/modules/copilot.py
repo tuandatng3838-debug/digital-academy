@@ -300,7 +300,7 @@ def cancel(draft_id: str, body: Version | None = None, p=Depends(get_principal),
 
 
 @router.post("/copilot/drafts/{draft_id}/confirm")
-def confirm(draft_id: str, body: Version | None = None, idempotency_key: str | None = Header(None),
+def confirm(draft_id: str, body: Version, idempotency_key: str | None = Header(None),
             p=Depends(get_principal), db=Depends(get_db)):
     from app.modules.work import create_task
 
@@ -308,7 +308,7 @@ def confirm(draft_id: str, body: Version | None = None, idempotency_key: str | N
     active(db, p)
     if idempotency_key is not None and not re.fullmatch(r"[ -~]{1,128}", idempotency_key):
         raise HTTPException(422, "INVALID_KEY")
-    version = body.version if body else row["version"] - int(row["status"] == "confirmed")
+    version = body.version
     scope = [p.deployment_id, p.profile, p.user_id, draft_id, version, idempotency_key]
     receipt = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
     if row["status"] == "confirmed":

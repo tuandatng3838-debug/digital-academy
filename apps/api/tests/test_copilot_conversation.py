@@ -49,12 +49,12 @@ class ConversationDraft(unittest.TestCase):
                     self.assertEqual(mock.await_args.args[2], [str(i)*320 for i in range(1, 5)])
                 path = "/api/copilot/drafts/" + draft["id"]
                 client.post(url, json={"text": "changed"})
-                self.assertEqual(client.post(path + "/confirm").status_code, 409)
+                self.assertEqual(client.post(path + "/confirm",json={"version":1}).status_code, 409)
                 with app.state.engine.begin() as db:
                     db.execute(conversation_members.delete().where(
                         conversation_members.c.user_id == owner,
                         conversation_members.c.conversation_id == cid))
                 self.assertEqual(client.get("/api/copilot/drafts").json(), [])
                 self.assertEqual(client.get(path).status_code, 404)
-                self.assertEqual(client.post(path + "/confirm").status_code, 404)
+                self.assertEqual(client.post(path + "/confirm",json={"version":1}).status_code, 404)
                 self.assertEqual(client.get("/api/tasks").json(), [])

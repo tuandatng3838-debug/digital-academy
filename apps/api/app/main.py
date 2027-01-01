@@ -10,6 +10,30 @@ from sqlalchemy import select
 from app.auth import router as auth_router
 from app.seed import seed
 
+class RequestBodyLimit:
+    """Bound ordinary request bodies before application parsing; uploads have dedicated limits."""
+    def __init__(self, app): self.app=app
+    async def __call__(self, scope, receive, send):
+        if scope['type']!='http' or scope['method'] not in {'POST','PATCH','PUT','DELETE'} or scope['path'] in {'/api/files','/api/directory/users/import/preview'}:
+            await self.app(scope,receive,send);return
+        data=bytearray()
+        while True:
+            message=await receive()
+            if message['type']=='http.disconnect': return
+            if message['type']!='http.request': return
+            chunk=message.get('body',b'')
+            if len(data)+len(chunk)>1024*1024:
+                await JSONResponse({'detail':'Request too large'},status_code=413)(scope,receive,send);return
+            data.extend(chunk)
+            if not message.get('more_body',False):break
+        sent=False
+        async def replay():
+            nonlocal sent
+            if not sent:
+                sent=True;return {'type':'http.request','body':bytes(data),'more_body':False}
+            return await receive()
+        await self.app(scope,replay,send)
+
 MODULES=('directory','lms','messaging','work','files','copilot','accounts')
 def create_app(config=None):
     config=config or Config.from_env()
@@ -37,6 +61,7 @@ def create_app(config=None):
             if job: await job
             engine.dispose()
     app=FastAPI(title='Digital Academy',docs_url=None,redoc_url=None,openapi_url=None,lifespan=lifespan)
+    app.add_middleware(RequestBodyLimit)
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request:Request,exc:RequestValidationError):
         return JSONResponse({'detail':'Invalid request'},status_code=422)
@@ -65,7 +90,9 @@ def create_app(config=None):
         except Exception:return JSONResponse({'status':'not_ready'},status_code=503)
         return {'status':'ready'}
     app.include_router(auth_router)
-    for mod in loaded: app.include_router(mod.router)
+    for mod in loaded:
+        if config.profile=="office" and mod.__name__.endswith(".lms"):continue
+        app.include_router(mod.router)
     web=(Path(__file__).resolve().parents[2]/'web'/'dist').resolve()
     @app.get('/{path:path}')
     def frontend(path:str):

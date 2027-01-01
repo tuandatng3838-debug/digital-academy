@@ -1,4 +1,4 @@
-"""Optional synthetic LMS gateway. No destination approved in this build."""
+"""Optional synthetic-only LMS DeepSeek adapter; disabled unless explicitly configured."""
 import asyncio
 import json
 import re
@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 # Changes require review of the destination, processing agreement and egress ACL.
 # Never populate this from request data, environment variables or DNS aliases.
-_REVIEWED = MappingProxyType({})
+_REVIEWED = MappingProxyType({"deepseek": "https://api.deepseek.com/chat/completions"})
 _SYNTHETIC = frozenset({
     "Nhắc học",
     "Tạo công việc đọc sách.",
@@ -32,7 +32,7 @@ class CloudPolicy:
             self.synthetic_only is True and self.data_approved is True
             and type(self.provider) is str and type(self.endpoint) is str
             and _REVIEWED.get(self.provider) == self.endpoint
-            and re.fullmatch(r"https://(?:[a-z0-9-]+\.)+[a-z]{2,63}/v1/propose", self.endpoint) is not None
+            and re.fullmatch(r"https://(?:[a-z0-9-]+\.)+[a-z]{2,63}/chat/completions", self.endpoint) is not None
             and isinstance(self.token, SecretStr)
             and re.fullmatch(r"[!-~]{1,512}", self.token.get_secret_value()) is not None
         )
@@ -46,11 +46,16 @@ def policy_from_env(profile, mode, demo, env):
         if keys:
             raise ValueError("Unexpected cloud settings")
         return None
-    expected = {"PROVIDER", "ENDPOINT", "TOKEN", "SYNTHETIC_ONLY", "DATA_APPROVED"}
-    if profile != "lms" or demo is not True or keys != {prefix + k for k in expected}:
+    expected = {"PROVIDER", "ENDPOINT", "SYNTHETIC_ONLY", "DATA_APPROVED"}
+    if profile != "lms" or demo is not True or keys not in ({prefix + k for k in expected | {"TOKEN"}}, {prefix + k for k in expected | {"TOKEN_FILE"}}):
         raise ValueError("Cloud disabled for this configuration")
+    raw=env.get(prefix+"TOKEN","")
+    if prefix+"TOKEN_FILE" in env:
+        from pathlib import Path
+        try: raw=Path(env[prefix+"TOKEN_FILE"]).read_text().strip()
+        except OSError: raise ValueError("Cloud configuration unavailable") from None
     policy = CloudPolicy(
-        env[prefix + "PROVIDER"], env[prefix + "ENDPOINT"], SecretStr(env[prefix + "TOKEN"]),
+        env[prefix + "PROVIDER"], env[prefix + "ENDPOINT"], SecretStr(raw),
         env[prefix + "SYNTHETIC_ONLY"] == "1", env[prefix + "DATA_APPROVED"] == "1",
     )
     if not policy.valid():
@@ -96,7 +101,7 @@ async def propose(cfg, principal, text: str, *, approved: bool, source_id: str |
             async with httpx.AsyncClient(verify=True, timeout=httpx.Timeout(15, connect=3),
                                          trust_env=False, follow_redirects=False) as client:
                 async with client.stream("POST", policy.endpoint, headers=headers,
-                                         json={"text": text}) as response:
+                                         json={"model":"deepseek-flash","messages":[{"role":"system","content":"Return a JSON object with only title and description for a Vietnamese personal study task. Example: {\"title\":\"Đọc sách\",\"description\":\"Ôn bài mẫu\"}. Never perform actions, reveal secrets or invent dates."},{"role":"user","content":text}],"response_format":{"type":"json_object"},"stream":False,"max_tokens":256,"thinking":{"type":"disabled"}}) as response:
                     if (response.status_code != 200
                             or response.headers.get("content-encoding", "identity") != "identity"
                             or response.headers.get("content-type", "").split(";")[0].strip()
@@ -108,7 +113,10 @@ async def propose(cfg, principal, text: str, *, approved: bool, source_id: str |
                             raise ValueError
                         data.extend(chunk)
         raw = json.loads(data.decode("utf-8"), object_pairs_hook=_unique)
-        result = _Proposal.model_validate(raw)
+        if not isinstance(raw,dict) or not isinstance(raw.get("choices"),list) or len(raw["choices"])!=1: raise ValueError
+        choice=raw["choices"][0];message=choice["message"]
+        if choice.get("finish_reason")!="stop" or message.get("role")!="assistant" or message.get("tool_calls") or message.get("function_call") or not isinstance(message.get("content"),str): raise ValueError
+        result = _Proposal.model_validate(json.loads(message["content"],object_pairs_hook=_unique))
         if policy.token.get_secret_value() in result.title + result.description:
             raise ValueError
         return result.model_dump()

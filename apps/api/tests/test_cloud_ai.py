@@ -1,4 +1,4 @@
-"""Offline mock transport only. No approved public gateway or real credentials."""
+"""Offline DeepSeek contract mock transport only. No real credentials or network."""
 import json
 import os
 import secrets
@@ -22,7 +22,7 @@ class TestConfigAdapter(Config):
     cloud_ai: object = None
 
 
-URL = "https://gateway.invalid/v1/propose"
+URL = "https://api.deepseek.com/chat/completions"
 TEXT = "Nhắc học"
 REQUEST = {"text": TEXT, "cloud_approved": True}
 
@@ -34,9 +34,9 @@ class CloudTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, ACADEMY_DEMO_PASSWORD=self.password))
         self.marker = secrets.token_hex(24)
         self.env = {"ACADEMY_CLOUD_" + k: v for k, v in {
-            "PROVIDER": "mock", "ENDPOINT": URL, "TOKEN": self.marker,
+            "PROVIDER": "deepseek", "ENDPOINT": URL, "TOKEN": self.marker,
             "SYNTHETIC_ONLY": "1", "DATA_APPROVED": "1"}.items()}
-        self.enterContext(patch.object(cloud_ai, "_REVIEWED", {"mock": URL}))
+        self.enterContext(patch.object(cloud_ai, "_REVIEWED", {"deepseek": URL}))
         policy = cloud_ai.policy_from_env("lms", "cloud", True, self.env)
         self.config = TestConfigAdapter(
             "lms", "synthetic", "sqlite:///" + str(folder / "db"), folder / "files",
@@ -47,7 +47,7 @@ class CloudTests(unittest.TestCase):
         self.login("student1")
         self.calls = []
         self.status = 200
-        self.payload = b'{"title":"Study","description":"Sample"}'
+        self.payload = self.response_content('{"title":"Study","description":"Sample"}')
         real_client = httpx.AsyncClient
 
         def factory(**options):
@@ -57,6 +57,10 @@ class CloudTests(unittest.TestCase):
             return real_client(transport=httpx.MockTransport(self.respond), **options)
 
         self.enterContext(patch.object(cloud_ai.httpx, "AsyncClient", factory))
+
+    @staticmethod
+    def response_content(value):
+        return json.dumps({"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":value}}]}).encode()
 
     def login(self, username):
         r = self.client.post("/api/auth/login", headers={"Origin": self.config.origin},
@@ -105,10 +109,10 @@ class CloudTests(unittest.TestCase):
 
     def test_provider_injection_and_failure(self):
         cases = [(307, b""), (0, b""), (200, b"x"*16385), (200, b"bad"),
-                 (200, b'{"title":"a","title":"b","description":"c"}'),
-                 (200, json.dumps(dict(title="Leak", description=self.marker)).encode())]
+                 (200, self.response_content('{"title":"a","title":"b","description":"c"}')), (200,self.response_content('   ')),
+                 (200, self.response_content(json.dumps(dict(title="Leak", description=self.marker))))]
         for field in ("action", "assignee_id", "status", "due_at", "source_id", "role", "tool_calls"):
-            cases.append((200, json.dumps({"title": "Study", "description": "", field: "x"}).encode()))
+            cases.append((200, self.response_content(json.dumps({"title": "Study", "description": "", field: "x"}))))
         for self.status, self.payload in cases:
             r = self.post()
             self.assertEqual(r.status_code, 503)
@@ -120,14 +124,14 @@ class CloudTests(unittest.TestCase):
     def test_mock_confirmation_and_replay(self):
         r = self.post()
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(self.calls, [(URL, {"text": TEXT})])
+        self.assertEqual(len(self.calls),1); self.assertEqual(self.calls[0][0],URL); body=self.calls[0][1];self.assertEqual(body["model"],"deepseek-flash");self.assertEqual(body["messages"][-1],{"role":"user","content":TEXT});self.assertNotIn("tools",body);self.assertEqual(body["response_format"],{"type":"json_object"})
         draft = r.json()
         self.assertEqual(draft["status"], "pending")
         self.assertEqual(draft["provider"], "cloud")
         self.assertEqual(self.client.get("/api/tasks").json(), [])
         path = "/api/copilot/drafts/" + draft["id"]
         self.login("student2")
-        self.assertEqual(self.client.post(path + "/confirm").status_code, 404)
+        self.assertEqual(self.client.post(path + "/confirm",json={"version":draft["version"]}).status_code, 404)
         self.login("student1")
         edit = self.client.patch(path, json={"title": "Review", "version": draft["version"]})
         self.assertEqual(edit.status_code, 200)

@@ -576,9 +576,22 @@
         "title": "Version",
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "lmsSession": {
+        "in": "cookie",
+        "name": "academy_lms_session",
+        "type": "apiKey"
+      },
+      "officeSession": {
+        "in": "cookie",
+        "name": "academy_office_session",
+        "type": "apiKey"
+      }
     }
   },
   "info": {
+    "description": "Union contract for separately deployed profiles. Response DTO/security metadata derived from the current implementation.",
     "title": "Digital Academy",
     "version": "0.1.0"
   },
@@ -605,7 +618,36 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "acknowledged_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "body": {
+                        "type": "string"
+                      },
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "group_id": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -614,17 +656,54 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "List Announcements"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "List Announcements",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       },
       "post": {
         "operationId": "post_announcement_api_announcements_post",
+        "parameters": [
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -639,7 +718,33 @@
           "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "acknowledged_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "group_id": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -648,14 +753,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Post Announcement"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Post Announcement",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/announcements/{id}/ack": {
@@ -670,13 +793,44 @@
               "title": "Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "acknowledged_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -685,14 +839,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Ack Announcement"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Ack Announcement",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/assignments/{assignment_id}/submissions": {
@@ -713,7 +885,39 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "assignment_id": {
+                        "type": "string"
+                      },
+                      "author_id": {
+                        "type": "string"
+                      },
+                      "body": {
+                        "type": "string"
+                      },
+                      "feedback": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "grade": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "id": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -722,14 +926,28 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "List Submissions"
+        "security": [
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "List Submissions",
+        "x-profiles": [
+          "lms"
+        ]
       },
       "post": {
         "operationId": "submit_api_assignments__assignment_id__submissions_post",
@@ -740,6 +958,23 @@
             "required": true,
             "schema": {
               "title": "Assignment Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
               "type": "string"
             }
           }
@@ -758,7 +993,36 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "assignment_id": {
+                      "type": "string"
+                    },
+                    "author_id": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "feedback": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "grade": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -767,19 +1031,44 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Submit"
+        "security": [
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Submit",
+        "x-profiles": [
+          "lms"
+        ]
       }
     },
     "/api/auth/activate": {
       "post": {
         "operationId": "activate_api_auth_activate_post",
+        "parameters": [
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -794,7 +1083,15 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "activated": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -803,19 +1100,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Activate"
+        "security": [],
+        "summary": "Activate",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/auth/login": {
       "post": {
         "operationId": "login_api_auth_login_post",
+        "parameters": [
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -830,7 +1149,33 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "csrf_token": {
+                      "type": "string"
+                    },
+                    "user": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "display_name": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string"
+                        },
+                        "username": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -839,30 +1184,80 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Login"
+        "security": [],
+        "summary": "Login",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/auth/logout": {
       "post": {
         "operationId": "logout_api_auth_logout_post",
+        "parameters": [
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": "Logout"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Logout",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/auth/me": {
@@ -872,13 +1267,51 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "csrf_token": {
+                      "type": "string"
+                    },
+                    "user": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "display_name": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string"
+                        },
+                        "username": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": "Me"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Me",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/calendar": {
@@ -934,7 +1367,42 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "end_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "group_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "start_at": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -943,17 +1411,54 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "List Calendar"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "List Calendar",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       },
       "post": {
         "operationId": "post_calendar_api_calendar_post",
+        "parameters": [
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -968,7 +1473,39 @@
           "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "description": {
+                      "type": "string"
+                    },
+                    "end_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "group_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "start_at": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -977,14 +1514,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Post Calendar"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Post Calendar",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/conversations": {
@@ -994,16 +1549,70 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "member_ids": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": "List Conversations"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "List Conversations",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       },
       "post": {
         "operationId": "create_conversation_api_conversations_post",
+        "parameters": [
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1018,7 +1627,27 @@
           "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "member_ids": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -1027,14 +1656,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Create Conversation"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Create Conversation",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/conversations/{id}/messages": {
@@ -1056,7 +1703,30 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "sender_id": {
+                        "type": "string"
+                      },
+                      "sender_name": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -1065,14 +1735,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "List Messages"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "List Messages",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       },
       "post": {
         "operationId": "send_message_api_conversations__id__messages_post",
@@ -1084,6 +1772,23 @@
             "schema": {
               "format": "uuid",
               "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
               "type": "string"
             }
           }
@@ -1102,7 +1807,27 @@
           "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "sender_id": {
+                      "type": "string"
+                    },
+                    "sender_name": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -1111,19 +1836,56 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Send Message"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Send Message",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/copilot/draft": {
       "post": {
         "operationId": "propose_api_copilot_draft_post",
+        "parameters": [
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1138,7 +1900,57 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "action": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "due_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "missing_fields": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "provider": {
+                      "type": "string"
+                    },
+                    "source_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source_type": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -1147,14 +1959,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Propose"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Propose",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/copilot/drafts": {
@@ -1164,13 +1994,78 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "action": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "due_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "missing_fields": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "provider": {
+                        "type": "string"
+                      },
+                      "source_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "source_type": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": "Listing"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Listing",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/copilot/drafts/{draft_id}": {
@@ -1191,7 +2086,57 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "action": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "due_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "missing_fields": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "provider": {
+                      "type": "string"
+                    },
+                    "source_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source_type": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -1200,14 +2145,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Detail"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Detail",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       },
       "patch": {
         "operationId": "edit_api_copilot_drafts__draft_id__patch",
@@ -1218,6 +2181,23 @@
             "required": true,
             "schema": {
               "title": "Draft Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
               "type": "string"
             }
           }
@@ -1236,7 +2216,57 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "action": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "due_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "missing_fields": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "provider": {
+                      "type": "string"
+                    },
+                    "source_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source_type": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -1245,14 +2275,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Edit"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Edit",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/copilot/drafts/{draft_id}/cancel": {
@@ -1265,6 +2313,23 @@
             "required": true,
             "schema": {
               "title": "Draft Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
               "type": "string"
             }
           }
@@ -1290,7 +2355,57 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "action": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "due_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "missing_fields": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "provider": {
+                      "type": "string"
+                    },
+                    "source_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source_type": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -1299,14 +2414,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Cancel"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Cancel",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/copilot/drafts/{draft_id}/confirm": {
@@ -1337,30 +2470,54 @@
               ],
               "title": "Idempotency-Key"
             }
+          },
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/Version"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/Version"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "task_id": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -1369,14 +2526,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Confirm"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Confirm",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/courses": {
@@ -1386,13 +2561,38 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "owner_id": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": "Courses"
+        "security": [
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Courses",
+        "x-profiles": [
+          "lms"
+        ]
       }
     },
     "/api/courses/{course_id}/assignments": {
@@ -1413,7 +2613,36 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "author_id": {
+                        "type": "string"
+                      },
+                      "course_id": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "due_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -1422,14 +2651,28 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "List Assignments"
+        "security": [
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "List Assignments",
+        "x-profiles": [
+          "lms"
+        ]
       },
       "post": {
         "operationId": "create_assignment_api_courses__course_id__assignments_post",
@@ -1440,6 +2683,23 @@
             "required": true,
             "schema": {
               "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
               "type": "string"
             }
           }
@@ -1458,7 +2718,33 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "author_id": {
+                      "type": "string"
+                    },
+                    "course_id": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "due_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -1467,14 +2753,28 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Create Assignment"
+        "security": [
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Create Assignment",
+        "x-profiles": [
+          "lms"
+        ]
       }
     },
     "/api/courses/{course_id}/materials": {
@@ -1495,7 +2795,30 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "author_id": {
+                        "type": "string"
+                      },
+                      "body": {
+                        "type": "string"
+                      },
+                      "course_id": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -1504,14 +2827,28 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "List Materials"
+        "security": [
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "List Materials",
+        "x-profiles": [
+          "lms"
+        ]
       },
       "post": {
         "operationId": "create_material_api_courses__course_id__materials_post",
@@ -1522,6 +2859,23 @@
             "required": true,
             "schema": {
               "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
               "type": "string"
             }
           }
@@ -1540,7 +2894,27 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "author_id": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "course_id": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -1549,14 +2923,28 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Create Material"
+        "security": [
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Create Material",
+        "x-profiles": [
+          "lms"
+        ]
       }
     },
     "/api/dashboard": {
@@ -1566,13 +2954,114 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "announcements": {
+                      "type": "integer"
+                    },
+                    "deadlines": {
+                      "items": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "description": {
+                            "type": "string"
+                          },
+                          "end_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "group_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "start_at": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "events": {
+                      "type": "integer"
+                    },
+                    "open_tasks": {
+                      "type": "integer"
+                    },
+                    "tasks": {
+                      "type": "integer"
+                    },
+                    "unread_notifications": {
+                      "type": "integer"
+                    },
+                    "upcoming_reminders": {
+                      "items": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "due": {
+                            "type": "boolean"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "remind_at": {
+                            "type": "string"
+                          },
+                          "source_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "source_type": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": "Dashboard"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Dashboard",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/directory/admin/users": {
@@ -1582,13 +3071,48 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "active": {
+                        "type": "boolean"
+                      },
+                      "display_name": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "role": {
+                        "type": "string"
+                      },
+                      "username": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": "Admin Users"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Admin Users",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/directory/groups": {
@@ -1598,13 +3122,42 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "owner_id": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": "List Groups"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "List Groups",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/directory/users": {
@@ -1626,7 +3179,21 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "display_name": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -1635,19 +3202,56 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "List Users"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "List Users",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/directory/users/import/confirm": {
       "post": {
         "operationId": "import_confirm_api_directory_users_import_confirm_post",
+        "parameters": [
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1662,7 +3266,18 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "created_count": {
+                      "type": "integer"
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -1671,30 +3286,148 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Import Confirm"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Import Confirm",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/directory/users/import/preview": {
       "post": {
         "operationId": "import_preview_api_directory_users_import_preview_post",
+        "parameters": [
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "can_confirm": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "items": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "row": {
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "rows": {
+                      "items": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "display_name": {
+                            "type": "string"
+                          },
+                          "group_ids": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "role": {
+                            "type": "string"
+                          },
+                          "username": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": "Import Preview"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Import Preview",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/directory/users/{user_id}": {
@@ -1707,6 +3440,23 @@
             "required": true,
             "schema": {
               "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
               "type": "string"
             }
           }
@@ -1725,7 +3475,27 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "display_name": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "username": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -1734,14 +3504,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Set Active"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Set Active",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/directory/users/{user_id}/enrollment": {
@@ -1756,13 +3544,41 @@
               "title": "User Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "expires_at": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -1771,14 +3587,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Issue Enrollment"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Issue Enrollment",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/files": {
@@ -1808,7 +3642,36 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "media_type": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "parent_id": {
+                        "type": "string"
+                      },
+                      "parent_type": {
+                        "type": "string"
+                      },
+                      "size_bytes": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -1817,28 +3680,134 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "List Files"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "List Files",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       },
       "post": {
         "operationId": "upload_file_api_files_post",
+        "parameters": [
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "parent_id": {
+                    "type": "string"
+                  },
+                  "parent_type": {
+                    "enum": [
+                      "conversation",
+                      "course"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file",
+                  "parent_type",
+                  "parent_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "media_type": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "parent_id": {
+                      "type": "string"
+                    },
+                    "parent_type": {
+                      "type": "string"
+                    },
+                    "size_bytes": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": "Upload File"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Upload File",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/files/{id}": {
@@ -1858,8 +3827,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -1868,14 +3840,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Download File"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Download File",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/health": {
@@ -1885,13 +3875,32 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "expected": {
+                      "type": "integer"
+                    },
+                    "modules": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": "Health"
+        "security": [],
+        "summary": "Health",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/notifications": {
@@ -1915,7 +3924,36 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "read_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "source_id": {
+                        "type": "string"
+                      },
+                      "source_type": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -1924,14 +3962,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "List Notifications"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "List Notifications",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/notifications/{id}/read": {
@@ -1946,13 +4002,56 @@
               "title": "Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "read_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source_id": {
+                      "type": "string"
+                    },
+                    "source_type": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -1961,14 +4060,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Read Notification"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Read Notification",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/ready": {
@@ -1978,13 +4095,26 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": "Ready"
+        "security": [],
+        "summary": "Ready",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/reminders": {
@@ -2008,7 +4138,39 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "due": {
+                        "type": "boolean"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "remind_at": {
+                        "type": "string"
+                      },
+                      "source_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "source_type": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -2017,17 +4179,54 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "List Reminders"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "List Reminders",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       },
       "post": {
         "operationId": "post_reminder_api_reminders_post",
+        "parameters": [
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -2042,7 +4241,36 @@
           "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "due": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "remind_at": {
+                      "type": "string"
+                    },
+                    "source_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source_type": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -2051,14 +4279,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Post Reminder"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Post Reminder",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/runtime": {
@@ -2068,13 +4314,32 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "ai_mode": {
+                      "type": "string"
+                    },
+                    "deployment_id": {
+                      "type": "string"
+                    },
+                    "profile": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": "Runtime"
+        "security": [],
+        "summary": "Runtime",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/submissions/{submission_id}/feedback": {
@@ -2087,6 +4352,23 @@
             "required": true,
             "schema": {
               "title": "Submission Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
               "type": "string"
             }
           }
@@ -2105,7 +4387,36 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "assignment_id": {
+                      "type": "string"
+                    },
+                    "author_id": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "feedback": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "grade": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -2114,14 +4425,28 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Feedback"
+        "security": [
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Feedback",
+        "x-profiles": [
+          "lms"
+        ]
       }
     },
     "/api/tasks": {
@@ -2145,7 +4470,36 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "assignee_id": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "due_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -2154,17 +4508,54 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "List Tasks"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "List Tasks",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       },
       "post": {
         "operationId": "post_task_api_tasks_post",
+        "parameters": [
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -2179,7 +4570,33 @@
           "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "assignee_id": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "due_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -2188,14 +4605,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Post Task"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Post Task",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     },
     "/api/tasks/{id}": {
@@ -2208,6 +4643,23 @@
             "required": true,
             "schema": {
               "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact deployment origin",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
               "type": "string"
             }
           }
@@ -2226,7 +4678,33 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "assignee_id": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "due_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -2235,14 +4713,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "additionalProperties": true,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             },
             "description": "Validation Error"
           }
         },
-        "summary": "Patch Task"
+        "security": [
+          {
+            "officeSession": []
+          },
+          {
+            "lmsSession": []
+          }
+        ],
+        "summary": "Patch Task",
+        "x-profiles": [
+          "office",
+          "lms"
+        ]
       }
     }
   }
