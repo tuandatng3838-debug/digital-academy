@@ -36,7 +36,7 @@ function App() {
   const [error, setError] = useState("");
   const [page, setPage] = useState("home");
   const [refresh, setRefresh] = useState(0);
-  const [copilotInput,setCopilotInput]=useState("");
+  const [copilotInput,setCopilotInput]=useState(""); const [copilotSource,setCopilotSource]=useState("");
 
   useEffect(() => {
     get<Runtime>("/runtime").then(r => {
@@ -51,7 +51,7 @@ function App() {
 
   async function logout() {
     if (session) await post("/auth/logout", {}, session.csrf_token).catch(() => {});
-    setSession(null); setPage("home");
+    setSession(null); setPage("home");setCopilotInput("");setCopilotSource("");
   }
 
   if (error && !runtime) return <main className="center"><section className="card"><h1>Digital Academy</h1><p role="alert">{error}</p></section></main>;
@@ -77,17 +77,17 @@ function App() {
     </header>
     <div className="layout">
       <nav aria-label="Điều hướng">{nav.map(([id, label]) =>
-        <button key={id} className={page === id ? "active" : ""} onClick={() => setPage(id)}>{label}</button>)}</nav>
+        <button key={id} className={page === id ? "active" : ""} onClick={() => { if(id==="copilot"){setCopilotInput("");setCopilotSource("");}setPage(id); }}>{label}</button>)}</nav>
       <main className="content">
         {page === "home" && <Dashboard csrf={session.csrf_token} reload={refresh} profile={runtime.profile} />}
-        {page === "chat" && <Chat csrf={session.csrf_token} userId={session.user.id} onCopilot={value=>{setCopilotInput(value);setPage("copilot");}} />}
+        {page === "chat" && <Chat csrf={session.csrf_token} userId={session.user.id} onCopilot={(value,source)=>{setCopilotInput(value);setCopilotSource(source);setPage("copilot");}} />}
         {page === "tasks" && <Tasks csrf={session.csrf_token} reload={refresh} />}
         {page === "calendar" && <Calendar csrf={session.csrf_token} userId={session.user.id} />}
         {page === "courses" && !office && <Courses csrf={session.csrf_token} role={session.user.role} />}
         {page === "announcements" && office && <Announcements csrf={session.csrf_token} />}
         {page === "directory" && <Directory csrf={session.csrf_token} role={session.user.role} />}
         {page === "notifications" && <Notifications csrf={session.csrf_token} />}
-        {page === "copilot" && <Copilot csrf={session.csrf_token} initialText={copilotInput} />}
+        {page === "copilot" && <Copilot csrf={session.csrf_token} initialText={copilotInput} initialSource={copilotSource} />}
       </main>
     </div>
   </div>;
@@ -198,7 +198,7 @@ function Calendar({ csrf,userId }: { csrf: string;userId:string }) {
   </>;
 }
 
-function Chat({ csrf, userId, onCopilot }: { csrf: string; userId: string; onCopilot:(value:string)=>void }) {
+function Chat({ csrf, userId, onCopilot }: { csrf: string; userId: string; onCopilot:(value:string,source:string)=>void }) {
   const [tick, setTick] = useState(0);
   const { data: conversationData, error } = useLoad<Row>("/conversations", tick);
   const { data: directoryData } = useLoad<Row>("/directory/users");
@@ -296,7 +296,7 @@ function Chat({ csrf, userId, onCopilot }: { csrf: string; userId: string; onCop
       <div className="stack">{messages.map(m =>
         <article className="card" key={text(m.id)}>
           <strong>{text(m.sender_name)}</strong><p>{text(m.text)}</p>
-          <small>{stamp(m.created_at)}</small><button className="quiet" onClick={()=>onCopilot(text(m.text))}>Tạo việc với AI</button>
+          <small>{stamp(m.created_at)}</small><button className="quiet" onClick={()=>onCopilot(text(m.text),id)}>Tạo việc với AI</button>
         </article>)}</div>)}
     {id && <ParentFiles csrf={csrf} kind="conversation" id={id} canUpload/>}
     {id && <form className="inline" onSubmit={send}>
@@ -543,14 +543,15 @@ function Notifications({ csrf }: { csrf: string }) {
       }}>Đánh dấu đã đọc</button>}</article>) : <Empty>Không có thông báo.</Empty>}</>;
 }
 
-function Copilot({ csrf,initialText }: { csrf: string;initialText:string }) {
+function Copilot({ csrf,initialText,initialSource }: { csrf: string;initialText:string;initialSource:string }) {
+  const [useSource,setUseSource]=useState(!!initialSource);
   const [input,setInput]=useState(initialText.slice(0,2000));const [draft,setDraft]=useState<Row|null>(null);
   const [title,setTitle]=useState(""),[description,setDescription]=useState(""),[due,setDue]=useState("");const [error,setError]=useState(""),[busy,setBusy]=useState(false),[dirty,setDirty]=useState(false),[saved,setSaved]=useState(false);
-  async function send(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");setDraft(null);setSaved(false);try{const d=await post<Row>("/copilot/draft",{text:input},csrf);setDraft(d);setTitle(text(d.title));setDescription(text(d.description));const date=new Date(text(d.due_at));setDue(Number.isFinite(date.getTime())?new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16):"");setDirty(false);}catch(x){setError(x instanceof Error?x.message:"Trợ lý không khả dụng");}finally{setBusy(false);}}
+  async function send(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");setDraft(null);setSaved(false);try{const d=await post<Row>("/copilot/draft",{text:input,...(useSource&&initialSource?{source_type:"conversation",source_id:initialSource}:{})},csrf);setDraft(d);setTitle(text(d.title));setDescription(text(d.description));const date=new Date(text(d.due_at));setDue(Number.isFinite(date.getTime())?new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16):"");setDirty(false);}catch(x){setError(x instanceof Error?x.message:"Trợ lý không khả dụng");}finally{setBusy(false);}}
   async function save(){if(!draft)return;setBusy(true);setError("");try{const d=await patch<Row>(`/copilot/drafts/${text(draft.id)}`,{title,description,due_at:due?new Date(due).toISOString():null,version:draft.version},csrf);setDraft(d);setDirty(false);setSaved(true);}catch(x){setError(x instanceof Error?x.message:"Không lưu được");}finally{setBusy(false);}}
   async function confirm(){if(!draft||dirty)return;setBusy(true);setError("");try{const done=await post<Row>(`/copilot/drafts/${text(draft.id)}/confirm`,{version:draft.version},csrf);setDraft({...draft,...done});}catch(x){setError(x instanceof Error?x.message:"Không xác nhận được");}finally{setBusy(false);}}
   async function cancel(){if(!draft)return;setBusy(true);try{setDraft(await post<Row>(`/copilot/drafts/${text(draft.id)}/cancel`,{version:draft.version},csrf));}catch(x){setError(x instanceof Error?x.message:"Không hủy được");}finally{setBusy(false);}}
-  return <><Heading title="Trợ lý AI" subtitle="Chỉ thực hiện sau khi bạn xem lại và xác nhận."/><form className="card form-grid" onSubmit={send}><label>Yêu cầu<textarea required maxLength={2000} value={input} onChange={e=>setInput(e.target.value)}/></label><button disabled={busy}>Tạo bản nháp</button></form>{error&&<Notice>{error}</Notice>}
+  return <><Heading title="Trợ lý AI" subtitle="Chỉ thực hiện sau khi bạn xem lại và xác nhận."/><form className="card form-grid" onSubmit={send}><label>Yêu cầu<textarea required maxLength={2000} value={input} onChange={e=>setInput(e.target.value)}/></label>{initialSource&&<label><input type="checkbox" checked={useSource} onChange={e=>setUseSource(e.target.checked)}/> Dùng tối đa 4 tin nhắn gần nhất trong cuộc trò chuyện được cấp quyền</label>}<button disabled={busy}>Tạo bản nháp</button></form>{error&&<Notice>{error}</Notice>}
     {draft&&<article className="card form-grid"><p><strong>{draft.provider==="fixture"?"Dữ liệu minh họa (fixture)":"AI nội bộ"}</strong> · {text(draft.status)}</p>
       {draft.status==="pending"?<><label>Tiêu đề<input required value={title} onChange={e=>{setTitle(e.target.value);setDirty(true);setSaved(false);}}/></label><label>Mô tả<textarea value={description} onChange={e=>{setDescription(e.target.value);setDirty(true);setSaved(false);}}/></label><label>Hạn (để trống nếu không có)<input type="datetime-local" value={due} onChange={e=>{setDue(e.target.value);setDirty(true);setSaved(false);}}/></label>{arr<string>(draft.missing_fields).length>0&&<Notice>Hãy chọn hoặc xác nhận bỏ hạn bằng nút Lưu chỉnh sửa.</Notice>}<button disabled={busy||!title.trim()} onClick={()=>void save()}>Lưu chỉnh sửa</button>{saved&&<Notice>Đã lưu bản nháp.</Notice>}<button disabled={busy||dirty||arr<string>(draft.missing_fields).length>0} onClick={()=>void confirm()}>Xác nhận tạo công việc</button><button className="quiet" disabled={busy} onClick={()=>void cancel()}>Hủy bản nháp</button></>:<Notice>{draft.status==="confirmed"?"Đã tạo công việc. Mở mục Công việc để xem.":text(draft.status)}</Notice>}
     </article>}</>;

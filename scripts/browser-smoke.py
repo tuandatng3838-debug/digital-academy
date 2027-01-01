@@ -3,6 +3,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 root=Path(__file__).resolve().parents[1];exe=os.environ.get('ACADEMY_CHROMIUM_EXECUTABLE')
 password=secrets.token_urlsafe(20)
+real_ai=os.environ.get('ACADEMY_TEST_LOCAL_AI')=='1'
 def port():
  with socket.socket() as s:s.bind(('127.0.0.1',0));return s.getsockname()[1]
 with tempfile.TemporaryDirectory() as d:
@@ -10,7 +11,7 @@ with tempfile.TemporaryDirectory() as d:
  try:
   for profile in ('office','lms'):
    pt=port();url=f'http://127.0.0.1:{pt}';urls[profile]=url
-   env={**os.environ,'ACADEMY_PROFILE':profile,'ACADEMY_DEPLOYMENT_ID':'browser-demo-'+profile,'ACADEMY_DEMO':'1','ACADEMY_DATABASE_URL':'sqlite:///'+str(base/(profile+'.db')),'ACADEMY_STORAGE_ROOT':str(base/(profile+'-files')),'ACADEMY_ORIGIN':url,'ACADEMY_AI_MODE':'disabled' if profile=='office' else 'fixture','ACADEMY_DEMO_PASSWORD':password}
+   env={**os.environ,'ACADEMY_PROFILE':profile,'ACADEMY_DEPLOYMENT_ID':'browser-demo-'+profile,'ACADEMY_DEMO':'1','ACADEMY_DATABASE_URL':'sqlite:///'+str(base/(profile+'.db')),'ACADEMY_STORAGE_ROOT':str(base/(profile+'-files')),'ACADEMY_ORIGIN':url,'ACADEMY_AI_MODE':('local' if real_ai else 'disabled') if profile=='office' else 'fixture','ACADEMY_DEMO_PASSWORD':password}
    f=(base/(profile+'.log')).open('w');p=subprocess.Popen([str(root/'.venv/bin/python'),'-m','uvicorn','app.main:create_app','--factory','--host','127.0.0.1','--port',str(pt)],cwd=root/'apps/api',env=env,stdout=f,stderr=f);processes.append((p,f))
    for _ in range(50):
     try:
@@ -27,6 +28,8 @@ with tempfile.TemporaryDirectory() as d:
    b.get_by_role('button',name='Trò chuyện',exact=True).click();b.get_by_label('Cuộc trò chuyện').select_option(label='Nhóm demo');expect(b.get_by_text('Tin nhắn thử nghiệm',exact=True)).to_be_visible()
    a.get_by_role('button',name='Công việc',exact=True).click();a.get_by_label('Tiêu đề',exact=True).fill('Công việc demo');a.get_by_role('button',name='Tạo công việc cá nhân').click();expect(a.get_by_role('heading',name='Công việc demo')).to_be_visible();a.get_by_label('Trạng thái').select_option('done');expect(a.get_by_text('Đã cập nhật trạng thái.')).to_be_visible()
    print('PASS Office actual browser: chat counterpart, create and finish task')
+   if real_ai:
+    a.get_by_role('button',name='Trò chuyện',exact=True).click();a.get_by_label('Cuộc trò chuyện').select_option(label='Nhóm demo');a.get_by_label('Tin nhắn',exact=True).fill('Tạo công việc có tiêu đề Đọc sách, không cần hạn.');a.get_by_role('button',name='Gửi',exact=True).click();expect(a.get_by_text('Tạo công việc có tiêu đề Đọc sách, không cần hạn.',exact=True)).to_be_visible();a.locator('article').filter(has_text='Tạo công việc có tiêu đề Đọc sách, không cần hạn.').get_by_role('button',name='Tạo việc với AI').click();a.get_by_role('button',name='Tạo bản nháp').click();expect(a.get_by_role('button',name='Xác nhận tạo công việc')).to_be_enabled(timeout=65000);a.get_by_role('button',name='Xác nhận tạo công việc').click();expect(a.get_by_text('Đã tạo công việc. Mở mục Công việc để xem.')).to_be_visible();print('PASS Office actual local AI through chat context and explicit confirmation')
    ct,t=login('lms','teacher1');cs,s=login('lms','student1')
    t.get_by_role('button',name='Khóa học',exact=True).click();t.get_by_role('combobox').select_option(label='Lớp An toàn thông tin mẫu');ef=t.locator('form').filter(has_text='Tạo bài tập');expect(ef).to_be_visible();ef.get_by_label('Tiêu đề').fill('Bài tập demo');ef.get_by_label('Mô tả').fill('Mô tả mẫu');ef.get_by_role('button',name='Đăng bài tập').click();expect(t.get_by_role('heading',name='Bài tập demo')).to_be_visible()
    s.get_by_role('button',name='Khóa học',exact=True).click();s.get_by_role('combobox').select_option(label='Lớp An toàn thông tin mẫu');expect(s.get_by_role('heading',name='Bài tập demo')).to_be_visible();s.get_by_label('Bài làm').fill('Bài làm giả lập');s.get_by_role('button',name='Nộp bài').click();expect(s.get_by_text('Bài đã nộp')).to_be_visible();expect(t.get_by_text('Bài làm giả lập')).to_be_visible(timeout=18000);t.get_by_label('Phản hồi').fill('Đạt yêu cầu');t.get_by_role('button',name='Lưu phản hồi').click();expect(s.get_by_text('Phản hồi: Đạt yêu cầu')).to_be_visible(timeout=18000)
