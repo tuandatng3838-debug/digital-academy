@@ -1,3 +1,3 @@
-# Digital Academy
+# Digital Academy v3 — recovery build
 
-Prototype for separate Office and Learning Management System deployments. One shared codebase, isolated data and identities. Synthetic demo only; not production-ready.
+A single codebase, two independently deployed profiles: Office (LAN, staff, local AI) and Internet LMS (teachers/students, independent identity and data). Synthetic data only. Prototype, not production-ready. Current status: rebuilding after cloud workspace reset; see docs/checkpoints/RECOVERY.md and DEFERRED-TESTS.md.
