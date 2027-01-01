@@ -1,0 +1,37 @@
+import os,secrets,subprocess,tempfile,time,socket,urllib.request
+from pathlib import Path
+from playwright.sync_api import sync_playwright,expect
+root=Path(__file__).resolve().parents[1];exe=os.environ.get('ACADEMY_CHROMIUM_EXECUTABLE')
+password=secrets.token_urlsafe(20)
+def port():
+ with socket.socket() as s:s.bind(('127.0.0.1',0));return s.getsockname()[1]
+with tempfile.TemporaryDirectory() as d:
+ base=Path(d);processes=[];urls={}
+ try:
+  for profile in ('office','lms'):
+   pt=port();url=f'http://127.0.0.1:{pt}';urls[profile]=url
+   env={**os.environ,'ACADEMY_PROFILE':profile,'ACADEMY_DEPLOYMENT_ID':'browser-demo-'+profile,'ACADEMY_DEMO':'1','ACADEMY_DATABASE_URL':'sqlite:///'+str(base/(profile+'.db')),'ACADEMY_STORAGE_ROOT':str(base/(profile+'-files')),'ACADEMY_ORIGIN':url,'ACADEMY_AI_MODE':'disabled' if profile=='office' else 'fixture','ACADEMY_DEMO_PASSWORD':password}
+   f=(base/(profile+'.log')).open('w');p=subprocess.Popen([str(root/'.venv/bin/python'),'-m','uvicorn','app.main:create_app','--factory','--host','127.0.0.1','--port',str(pt)],cwd=root/'apps/api',env=env,stdout=f,stderr=f);processes.append((p,f))
+   for _ in range(50):
+    try:
+     with urllib.request.urlopen(url+'/api/health',timeout=1) as r:break
+    except Exception:time.sleep(.2)
+   else:raise RuntimeError('Failed to start '+profile)
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(**({"executable_path":exe} if exe else {}));err=[]
+   def login(profile,user):
+    ctx=browser.new_context(viewport={'width':1100,'height':800});page=ctx.new_page();page.on('pageerror',lambda e:err.append(str(e)))
+    page.goto(urls[profile]);page.get_by_label('Tài khoản',exact=True).fill(user);page.get_by_label('Mật khẩu',exact=True).fill(password);page.get_by_role('button',name='Đăng nhập',exact=True).click();expect(page.get_by_role('button',name='Trò chuyện',exact=True)).to_be_visible();return ctx,page
+   ca,a=login('office','staff1');cb,b=login('office','staff2')
+   a.get_by_role('button',name='Trò chuyện',exact=True).click();a.get_by_label('Tên nhóm').fill('Nhóm demo');a.get_by_label('Cán bộ hai',exact=True).check();a.get_by_role('button',name='Tạo nhóm',exact=True).click();expect(a.get_by_text('Đã tạo cuộc trò chuyện.')).to_be_visible();a.get_by_label('Tin nhắn',exact=True).fill('Tin nhắn thử nghiệm');a.get_by_role('button',name='Gửi',exact=True).click();expect(a.get_by_text('Tin nhắn thử nghiệm',exact=True)).to_be_visible()
+   b.get_by_role('button',name='Trò chuyện',exact=True).click();b.get_by_label('Cuộc trò chuyện').select_option(label='Nhóm demo');expect(b.get_by_text('Tin nhắn thử nghiệm',exact=True)).to_be_visible()
+   a.get_by_role('button',name='Công việc',exact=True).click();a.get_by_label('Tiêu đề',exact=True).fill('Công việc demo');a.get_by_role('button',name='Tạo công việc cá nhân').click();expect(a.get_by_role('heading',name='Công việc demo')).to_be_visible();a.get_by_label('Trạng thái').select_option('done');expect(a.get_by_text('Đã cập nhật trạng thái.')).to_be_visible()
+   print('PASS Office actual browser: chat counterpart, create and finish task')
+   ct,t=login('lms','teacher1');cs,s=login('lms','student1')
+   t.get_by_role('button',name='Khóa học',exact=True).click();t.get_by_role('combobox').select_option(label='Lớp An toàn thông tin mẫu');ef=t.locator('form').filter(has_text='Tạo bài tập');expect(ef).to_be_visible();ef.get_by_label('Tiêu đề').fill('Bài tập demo');ef.get_by_label('Mô tả').fill('Mô tả mẫu');ef.get_by_role('button',name='Đăng bài tập').click();expect(t.get_by_role('heading',name='Bài tập demo')).to_be_visible()
+   s.get_by_role('button',name='Khóa học',exact=True).click();s.get_by_role('combobox').select_option(label='Lớp An toàn thông tin mẫu');expect(s.get_by_role('heading',name='Bài tập demo')).to_be_visible();s.get_by_label('Bài làm').fill('Bài làm giả lập');s.get_by_role('button',name='Nộp bài').click();expect(s.get_by_text('Bài đã nộp')).to_be_visible();expect(t.get_by_text('Bài làm giả lập')).to_be_visible(timeout=18000);t.get_by_label('Phản hồi').fill('Đạt yêu cầu');t.get_by_role('button',name='Lưu phản hồi').click();expect(s.get_by_text('Phản hồi: Đạt yêu cầu')).to_be_visible(timeout=18000)
+   print('PASS LMS actual browser: teacher creates assignment, student submits, teacher feedback visible')
+   assert not err,err
+   browser.close()
+ finally:
+  for p,f in processes:p.terminate();p.wait(timeout=10);f.close()

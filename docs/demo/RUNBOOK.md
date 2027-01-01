@@ -21,3 +21,5 @@ Office: staff1, staff2, admin. LMS: teacher1, student1, student2, admin. Use onl
 ## Essential checks
 
 From the repository root, `PYTHONPATH=apps/api .venv/bin/python -m unittest discover -s apps/api/tests -v`. Frontend: `cd apps/web && npm run build`. The API tests use isolated temporary synthetic data; Office AI mock verifies control flow only, not inference. A clean test reports the scope, not production certification.
+
+Headless browser smoke (optional, after installing Playwright and its Chromium): `python scripts/browser-smoke.py`. To use an installed compatible Chromium set `ACADEMY_CHROMIUM_EXECUTABLE` to its executable. Verified with Chromium 156.0.8078.159 on Linux against two separate loopback demo instances: Office user-to-user chat and task completion; LMS teacher assignment, student submission and teacher feedback. This is not mobile/PWA or production acceptance.
